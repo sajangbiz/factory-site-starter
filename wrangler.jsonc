@@ -1,0 +1,10 @@
+// Cloudflare Workers 설정 (4장). name은 Cloudflare에 만든 프로젝트 이름과 똑같아야 한다.
+{
+  "name": "factory-site",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // 페이지가 실제 파일로 있으므로, 없는 주소는 404 페이지를 보여 준다
+    "not_found_handling": "404-page"
+  }
+}
