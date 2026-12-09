@@ -2,6 +2,7 @@
 // 14장: 도면이 있으면 파일마다 카톡을 한 개씩 더 보낸다([도면 내려받기], 7일 동안 열림).
 //       매일 한 번(DRAWINGS) 30일 지난 도면을 지우고, 지우기 3일 전에 알리고, 문의에 안 붙은 파일을 정리한다.
 // 15장: 평일 한 번(MARKET) 소재 가격·환율을 받아 public.market_data에 저장한다. 실패하면 카톡으로 알린다.
+// 16장: 평일 한 번(INFO) 소재값 12달 흐름(철강·알루미늄·구리·냉연), 엔·위안 환율을 받아 저장한다(시장 정보 페이지).
 //
 // 올리는 법: Supabase 관리 화면 → Edge Functions → 새 함수 → 편집기에 이 파일을 통째로 붙여 넣고 Deploy.
 //            함수 설정에서 JWT 검증(Verify JWT)은 끈다. 대신 이 함수가 비밀 키를 직접 확인한다.
@@ -9,6 +10,7 @@
 //            15장: ECOS_API_KEY(한국은행), KOREAEXIM_API_KEY(한국수출입은행)
 // 부르는 곳: supabase/kakao_notify.sql의 트리거(새 문의)와 매주 예약 작업(토큰만 갱신),
 //          supabase/drawings.sql의 매일 예약 작업(도면 정리), supabase/market.sql의 평일 예약 작업(소재·환율).
+//          supabase/info.sql의 평일 예약 작업(시장 정보, 16장).
 //          drawings.sql·market.sql을 안 했어도(13장까지) 그대로 동작한다.
 //
 // 🔒 비밀 키가 맞지 않으면 아무것도 하지 않는다. 함수 주소가 알려져도 남이 카톡을 보낼 수 없다.
@@ -223,49 +225,77 @@ export function parseIndex(rows) {
   };
 }
 
+/** ECOS 행 목록 → 최근 12달 흐름 [{ t: "2026-10", v: 143.64 }, …] (16장 그래프) */
+export function parseSeries(rows) {
+  return (rows ?? [])
+    .filter((x) => /^\d{6}$/.test(x?.TIME) && Number.isFinite(num(x.DATA_VALUE)))
+    .sort((a, b) => a.TIME.localeCompare(b.TIME))
+    .slice(-12)
+    .map((x) => ({ t: `${x.TIME.slice(0, 4)}-${x.TIME.slice(4)}`, v: num(x.DATA_VALUE) }));
+}
+
 /** 한국은행 ECOS에서 소재 물가 하나 (최근 15달을 받아 계산) */
-export async function fetchIndex(fetchImpl, apiKey, item, now, wait = RETRY_WAIT_MS) {
+export async function fetchIndex(fetchImpl, apiKey, item, now, wait = RETRY_WAIT_MS, { series = false } = {}) {
   const url = `${ECOS_URL}/${encodeURIComponent(apiKey)}/json/kr/1/20/404Y014/M/${monthsBack(now, 15)}/${monthsBack(now, 0)}/${item.code}`;
   const res = await fetchRetry(fetchImpl, url, '한국은행', wait);
   const j = await readJson(res);
   if (!res.ok) throw new Error(`응답 ${res.status}`);
   // 오류 문장은 첫 문장만("인증키가 유효하지 않습니다."). 뒤 안내까지 실으면 카톡에서 잘린다(15장 시험)
   if (!j.StatisticSearch) throw new Error(String(j.RESULT?.MESSAGE ?? j.RESULT?.CODE ?? '알 수 없는 응답').split(/(?<=[.!?])\s/)[0].trim().slice(0, 60));
-  return { key: item.key, name: item.name, unit: '2020=100', source: ECOS_SOURCE, ...parseIndex(j.StatisticSearch.row) };
+  const row = { key: item.key, name: item.name, unit: '2020=100', source: ECOS_SOURCE, ...parseIndex(j.StatisticSearch.row) };
+  return series ? { ...row, series: parseSeries(j.StatisticSearch.row) } : row;
 }
 
 /** 수출입은행 응답의 result 값 (공식 안내: 1 성공, 2 데이터 코드 오류, 3 인증키 오류, 4 하루 호출 한도 넘음) */
 const EXIM_RESULT = { 2: '데이터 코드 오류', 3: '인증키 오류', 4: '하루 호출 한도를 넘었습니다' };
 
-/** 수출입은행 응답(하루치) → 달러 매매기준율. 그날 값이 없으면(주말·오전 11시 전) null */
-export function parseUsd(list) {
+/** 수출입은행 응답(하루치) → 한 통화의 매매기준율. 그날 값이 없으면(주말·오전 11시 전) null */
+export function parseRate(list, cur) {
   if (!Array.isArray(list)) throw new Error('알 수 없는 응답');
   if (!list.length) return null;
   const bad = list.find((x) => x?.result !== 1 && x?.result !== '1');
   if (bad) throw new Error(EXIM_RESULT[bad.result] ?? `result ${bad.result}`);
-  const usd = list.find((x) => x?.cur_unit === 'USD');
-  const v = num(usd?.deal_bas_r);
+  const v = num(list.find((x) => x?.cur_unit === cur)?.deal_bas_r);
   return Number.isFinite(v) ? v : null;
 }
+export const parseUsd = (list) => parseRate(list, 'USD');
 
-/** 수출입은행에서 달러 환율. 오늘부터 거슬러 올라가 값이 있는 두 영업일을 찾는다(최신, 전 영업일) */
-export async function fetchUsd(fetchImpl, apiKey, now, wait = RETRY_WAIT_MS) {
+/** 환율 항목. cur는 수출입은행 응답의 cur_unit. 엔은 100엔 기준, 위안은 역외 위안(CNH)으로 나온다 */
+export const USD = { key: 'usd', name: '미국 달러', cur: 'USD' };
+export const MORE_RATES = [
+  { key: 'jpy', name: '일본 엔(100엔)', cur: 'JPY(100)' },
+  { key: 'cny', name: '중국 위안', cur: 'CNH' },
+];
+
+/**
+ * 수출입은행에서 환율 여러 개. 오늘부터 거슬러 올라가 값이 있는 두 영업일을 찾는다(최신, 전 영업일).
+ * 하루치 응답에 모든 통화가 들어 있어 통화가 늘어도 부르는 횟수는 같다
+ */
+export async function fetchRates(fetchImpl, apiKey, now, items, wait = RETRY_WAIT_MS) {
   const found = [];
   for (let back = 0; back < RATE_LOOKBACK_DAYS && found.length < 2; back++) {
     const day = ymd(kst(now, back));
     const res = await fetchRetry(fetchImpl, `${EXIM_URL}?authkey=${encodeURIComponent(apiKey)}&searchdate=${day}&data=AP01`, '수출입은행', wait);
     if (!res.ok) throw new Error(`응답 ${res.status}`);
-    const v = parseUsd(await readJson(res));
-    if (v !== null) found.push({ v, day });
+    const list = await readJson(res);
+    const v = parseRate(list, items[0].cur);
+    if (v !== null) found.push({ list, day });
   }
   if (!found.length) throw new Error(`최근 ${RATE_LOOKBACK_DAYS}일 동안 값이 없습니다`);
   const d = found[0].day;
-  return {
-    key: 'usd', name: '미국 달러', unit: '원', source: EXIM_SOURCE,
-    value: found[0].v, prev: found[1]?.v ?? null, year_ago: null,
-    as_of: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`,
-  };
+  return items.map((it) => {
+    const value = parseRate(found[0].list, it.cur);
+    if (value === null) throw new Error(`${it.name} 값이 응답에 없습니다`);
+    return {
+      key: it.key, name: it.name, unit: '원', source: EXIM_SOURCE,
+      value, prev: found[1] ? parseRate(found[1].list, it.cur) : null, year_ago: null,
+      as_of: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`,
+    };
+  });
 }
+
+/** 수출입은행에서 달러 환율 (15장) */
+export const fetchUsd = async (fetchImpl, apiKey, now, wait = RETRY_WAIT_MS) => (await fetchRates(fetchImpl, apiKey, now, [USD], wait))[0];
 
 /** 소재 가격·환율을 받아 저장한다. 하나가 실패해도 나머지는 저장한다. 실패한 것의 목록을 돌려준다 */
 async function updateMarket(deps, now) {
@@ -291,10 +321,44 @@ async function updateMarket(deps, now) {
   return { saved: rows.map((r) => r.key), failed };
 }
 
+// ───────── 16장: 시장 정보 페이지(소재값 흐름, 엔·위안) ─────────
+/**
+ * 시장 정보 페이지에만 더 싣는 소재 물가(15장 MARKET_ITEMS 다음에). 코드는 같은 통계표 404Y014의 항목 코드.
+ * 다른 업종이면 한국은행 ECOS에서 우리 소재에 가까운 항목으로 바꾼다(16장 🔁). 예: 열연강판 307125AA, 금속주물 3073AA
+ * 업계 신문 기사(RSS)는 싣지 않는다(2026-12-09): 회원 전용 기사·자동 수집 금지 약관을 신문마다 따져야 하고, 손님이 견적 전에 보는 것은 소재값이다
+ */
+export const INFO_ITEMS = [
+  { key: 'copper', name: '동(구리)1차제품', code: '307221AA' },
+  { key: 'coldrolled', name: '냉간압연강재', code: '30713AA' },
+];
+
+/** 시장 정보 페이지용 값을 받아 저장한다. 하나가 실패해도 나머지는 저장한다 */
+async function updateInfo(deps, now) {
+  const rows = [];
+  const failed = [];
+  const ecosKey = deps.env('ECOS_API_KEY');
+  const eximKey = deps.env('KOREAEXIM_API_KEY');
+  const wait = deps.retryWaitMs ?? RETRY_WAIT_MS;
+  const fail = (name, e) => failed.push(`${name}: ${scrub(e?.message ?? e, [ecosKey, eximKey])}`);
+  for (const item of [...MARKET_ITEMS, ...INFO_ITEMS]) {
+    if (!ecosKey) { failed.push(`${item.name}: 함수 Secrets에 ECOS_API_KEY가 없습니다`); continue; }
+    try { rows.push(await fetchIndex(deps.fetchImpl, ecosKey, item, now, wait, { series: true })); } catch (e) { fail(`${item.name} 흐름`, e); }
+  }
+  if (!eximKey) failed.push('엔·위안 환율: 함수 Secrets에 KOREAEXIM_API_KEY가 없습니다');
+  else {
+    try { rows.push(...(await fetchRates(deps.fetchImpl, eximKey, now, MORE_RATES, wait))); } catch (e) { fail('엔·위안 환율', e); }
+  }
+  if (rows.length) {
+    const saved = await deps.rpc('market_save', { rows });
+    if (saved.error) failed.push(`저장 실패: ${saved.error.message}`);
+  }
+  return { saved: rows.map((r) => r.key), failed };
+}
+
 /** 갱신 실패 카톡. 홈페이지에는 옛 값이 기준일과 함께 그대로 보인다 */
-export function buildMarketAlert(failed, siteUrl) {
-  const url = `${siteUrl.replace(/\/+$/, '')}/contact/`;
-  const lines = ['소재·환율 갱신 실패', ...failed.map((f) => `- ${clip(f, 60)}`), '홈페이지에는 전에 받은 값이 기준일과 함께 보입니다.'];
+export function buildMarketAlert(failed, siteUrl, { title = '소재·환율 갱신 실패', page = '/contact/' } = {}) {
+  const url = `${siteUrl.replace(/\/+$/, '')}${page}`;
+  const lines = [title, ...failed.map((f) => `- ${clip(f, 60)}`), '홈페이지에는 전에 받은 값이 기준일과 함께 보입니다.'];
   return { object_type: 'text', text: lines.join('\n').slice(0, KAKAO_TEXT_MAX), link: { web_url: url, mobile_web_url: url }, button_title: '홈페이지 열기' };
 }
 
@@ -304,22 +368,23 @@ export function buildMarketAlert(failed, siteUrl) {
  * INSERT: 토큰 갱신 → 새 토큰 저장 → 문의 카톡 → 도면마다 카톡 → 알림 시각 찍기
  * KEEPALIVE: 토큰만 갱신. DRAWINGS: 도면 지우기·정리 → (있으면) 3일 전 알림
  * MARKET(15장): 소재 가격·환율 받아 저장 → (실패가 있으면) 카톡. deps.now()가 있으면 그 시각을 쓴다(시험용)
+ * INFO(16장): 소재값 12달 흐름, 엔·위안 환율 받아 저장 → (실패가 있으면) 카톡
  */
 export async function handle(payload, deps) {
   const type = payload?.type;
   const record = type === 'INSERT' && payload.record?.no ? payload.record : null;
-  if (!record && !['KEEPALIVE', 'DRAWINGS', 'MARKET'].includes(type)) return { status: 400, body: { ok: false, reason: 'ignored' } };
+  if (!record && !['KEEPALIVE', 'DRAWINGS', 'MARKET', 'INFO'].includes(type)) return { status: 400, body: { ok: false, reason: 'ignored' } };
 
   const clientId = deps.env('KAKAO_REST_API_KEY');
   const siteUrl = deps.env('SITE_URL');
   if (!clientId || !siteUrl) return { status: 500, body: { ok: false, reason: '함수 Secrets에 KAKAO_REST_API_KEY / SITE_URL이 없습니다' } };
-  const label = record ? ` (${record.no})` : { DRAWINGS: ' (도면 정리)', MARKET: ' (소재·환율)' }[type] ?? ' (토큰 갱신)';
+  const label = record ? ` (${record.no})` : { DRAWINGS: ' (도면 정리)', MARKET: ' (소재·환율)', INFO: ' (시장 정보)' }[type] ?? ' (토큰 갱신)';
 
   try {
     let reminders = [];
     let marketFailed = [];
-    if (type === 'MARKET') {
-      const m = await updateMarket(deps, deps.now?.() ?? new Date());
+    if (type === 'MARKET' || type === 'INFO') {
+      const m = await (type === 'INFO' ? updateInfo : updateMarket)(deps, deps.now?.() ?? new Date());
       if (!m.failed.length) return { status: 200, body: { ok: true, saved: m.saved } };
       marketFailed = m.failed;
     }
@@ -358,7 +423,8 @@ export async function handle(payload, deps) {
       await deps.rpc('drawing_mark', { drawing_path: f.path, what: 'reminded' });
     }
     if (marketFailed.length) {
-      await sendToMe(deps.fetchImpl, t.accessToken, buildMarketAlert(marketFailed, siteUrl));
+      const alert = type === 'INFO' ? buildMarketAlert(marketFailed, siteUrl, { title: '시장 정보 갱신 실패', page: '/info/' }) : buildMarketAlert(marketFailed, siteUrl);
+      await sendToMe(deps.fetchImpl, t.accessToken, alert);
       return { status: 502, body: { ok: false, failed: marketFailed } };
     }
     return { status: 200, body: { ok: true } };

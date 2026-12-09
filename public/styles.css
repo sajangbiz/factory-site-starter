@@ -98,3 +98,32 @@ th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--li
 /* 견적 원칙은 참고값과 다른 것: 숫자 목록과 떨어진 파란 안내 칸 */
 .market-note { margin: 20px 0 0; padding: 14px 18px; background: #eaf1fa; border-left: 4px solid var(--accent); border-radius: 0 6px 6px 0; color: #174d88; font-weight: 700; }
 .market-note strong { display: block; font-size: .85rem; font-weight: 800; margin-bottom: 2px; }
+/* ── 공장 소식 (16장, 선택): 날짜가 먼저 보이게 ── */
+.news { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.news li { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; padding: 18px 22px; }
+.news time { display: block; color: var(--accent); font-size: .9rem; font-weight: 800; margin-bottom: 4px; }
+.news h3 { margin: 0 0 6px; font-size: 1.1rem; }
+.news p { margin: 0; color: var(--muted); }
+.more-link { margin: 14px 0 0; }
+.more-link a { color: var(--accent); font-weight: 800; text-decoration: none; }
+
+/* ── 시장 정보 페이지 (16장) ── */
+.market-list .spark { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.market-list .spark svg { width: 120px; height: 36px; overflow: visible; }
+.market-list .spark polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.market-list .spark-range { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+/* 소재값 요약 한 줄. 링크로 보이지 않게 파랑을 쓰지 않는다 */
+.market-summary { margin: 0 0 14px; padding: 10px 14px; border-left: 4px solid var(--muted); background: var(--bg); color: var(--ink); font-weight: 700; line-height: 1.6; }
+.market-summary[hidden] { display: none; }
+.info-link { margin: 40px 0 0; }
+@media (max-width: 600px) { .market-list .spark { margin-left: 0; } }
+
+/* 첫 화면 "오늘 시장" 띠 (16장) */
+.hero .market-strip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 18px 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font-size: .92rem; text-decoration: none; font-variant-numeric: tabular-nums; }
+.hero .market-strip[hidden] { display: none; }
+.hero .market-strip b { font-weight: 800; color: var(--accent); }
+.hero .market-strip:hover, .hero .market-strip:focus-visible { border-color: var(--accent); }
+@media (max-width: 600px) {
+  .hero .market-strip { display: block; margin: 18px 0 0; line-height: 1.6; }
+  .hero .market-strip b { display: block; }
+}

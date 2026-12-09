@@ -264,3 +264,58 @@ test('도면 설정이 drawings.sql 한도를 넘거나 zip을 넣으면 홈페�
   assert.throws(tryD({ ...FORM.drawings, maxMB: 50 }), /maxMB/);
   assert.throws(tryD({ ...FORM.drawings, types: ['pdf', 'zip'] }), /zip/);
 });
+
+test('시장 정보(16장): Supabase 값이 있으면 페이지·메뉴 "정보"가 생기고, 소재값·환율 상자가 나온다(업계 소식은 없다)', () => {
+  if (!site.info) return;
+  const n = readForm('info/index.html');
+  assert.match(n, /<h1>시장 정보<\/h1>/);
+  if (site.market) assert.match(n, /<section id="market"[^>]* hidden><h2>소재값·환율<\/h2>\n<p class="market-summary" hidden><\/p>/);
+  if (site.market && site.inquiry) assert.doesNotMatch(readForm('contact/index.html'), /market-summary/);
+  assert.doesNotMatch(n, /업계 소식|id="industry"|info\.js/);
+  for (const p of PAGES) assert.match(readForm(p), /<a href="\/info\/"[^>]*>정보<\/a>/, p);
+  assert.match(readForm('index.html'), /href="\/info\/">소재값·환율 흐름 보기/);
+  assert.match(readForm('sitemap.xml'), /\/info\/<\/loc>/);
+  assert.doesNotMatch(readForm('contact/index.html'), /id="market"/, '정보 페이지가 있으면 문의 페이지에는 상자가 없다');
+  assert.ok(!existsSync(join(formOut, 'info.js')));
+  const h = readForm('index.html');
+  if (site.market) {
+    assert.match(h, /<a id="market-strip" class="market-strip" href="\/info\/" data-url="https:\/\/[a-z0-9]{20}\.supabase\.co" data-key="sb_publishable_[^"]+" hidden>/, '첫 화면 띠');
+    assert.ok(h.indexOf('id="market-strip"') < h.indexOf('</section>'), '띠는 첫 화면(hero) 안');
+  }
+});
+
+test('시장 정보: Supabase 값이 없거나 info를 지우면 페이지·메뉴가 없다(15장까지와 같다)', () => {
+  const o0 = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: { ...site, inquiry: { ...site.inquiry, supabaseUrl: '', publishableKey: '' }, news: [] }, out: o0 });
+  assert.ok(!existsSync(join(o0, 'info/index.html')), 'Supabase 값이 비어 있으면 없음');
+  assert.doesNotMatch(readFileSync(join(o0, 'index.html'), 'utf8'), /href="\/info\/"/);
+  assert.doesNotMatch(readFileSync(join(o0, 'index.html'), 'utf8'), /market-strip/);
+  const o = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: { ...site, info: undefined, inquiry: FORM, privacy: PRIV }, out: o });
+  assert.ok(!existsSync(join(o, 'info/index.html')));
+  assert.doesNotMatch(readFileSync(join(o, 'index.html'), 'utf8'), /href="\/info\/"/);
+  if (site.market) assert.match(readFileSync(join(o, 'contact/index.html'), 'utf8'), /id="market"/, '15장처럼 문의 페이지에 상자');
+});
+
+test('공장 소식(선택): 비워 두면 칸이 없고, 쓰면 새것이 위·첫 화면에 3개, 날짜·제목 검사', () => {
+  // 시작 템플릿은 info가 꺼져 있다(16장 1단계에서 켠다). 켜진 모양으로 따로 만들어 본다
+  const o0 = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: { ...site, info: site.info ?? {}, inquiry: FORM, privacy: PRIV, news: [] }, out: o0 });
+  assert.doesNotMatch(readFileSync(join(o0, 'info/index.html'), 'utf8'), /<h2>공장 소식<\/h2>/);
+  assert.doesNotMatch(readFileSync(join(o0, 'index.html'), 'utf8'), /<h2>공장 소식<\/h2>/);
+  const news = [
+    { date: '2026-11-10', title: '지그 플레이트를 보냈습니다' },
+    { date: '2026-12-08', title: '12월 납기 안내', text: '연말 휴무는 12월 31일부터입니다.' },
+    { date: '2026-12-01', title: '측정기 교정' },
+    { date: '2026-11-24', title: '롤러 양산 시작' },
+  ];
+  const o = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: { ...site, info: site.info ?? {}, inquiry: FORM, privacy: PRIV, news }, out: o });
+  const n = readFileSync(join(o, 'info/index.html'), 'utf8');
+  const dates = [...n.matchAll(/<time datetime="([\d-]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(dates, ['2026-12-08', '2026-12-01', '2026-11-24', '2026-11-10'], '새 소식이 위');
+  const h = readFileSync(join(o, 'index.html'), 'utf8');
+  assert.equal((h.match(/<time /g) ?? []).length, 3);
+  assert.match(checkContent({ ...site, news: [{ date: '12월 8일', title: '안내' }] }).join(), /날짜 모양이 아닙니다/);
+  assert.match(checkContent({ ...site, news: [{ date: '2026-12-08', title: ' ' }] }).join(), /제목이 없습니다/);
+});

@@ -31,6 +31,8 @@ export function checkContent(site) {
     ...BANNED.filter((w) => text.includes(w)).map((w) => `과장·보장 표현이 있습니다: "${w}" (확인할 수 없는 말은 빼거나 실제로 하는 일로 바꾸세요)`),
     ...clientNames.filter((n) => n && text.includes(n)).map((n) => `고객사 이름이 있습니다: "${n}" (업종으로만 쓰세요)`),
     ...(site.equipment ?? []).filter((e) => e.photo && !(/^\/photos\/[^/]+$/.test(e.photo.file ?? '') && existsSync(join(root, 'public', e.photo.file)))).map((e) => `"${e.name}" 사진 파일을 찾을 수 없습니다: ${e.photo.file ?? '(비어 있음)'} (public/photos 폴더에 넣고 /photos/파일이름 으로 적으세요. 다른 사이트의 사진 주소는 쓰지 않습니다)`),
+    ...(site.news ?? []).filter((n) => !/^\d{4}-\d{2}-\d{2}$/.test(n.date ?? '') || Number.isNaN(Date.parse(n.date))).map((n) => `소식 날짜가 날짜 모양이 아닙니다: "${n.date ?? '(비어 있음)'}" (2026-12-08처럼 적으세요)`),
+    ...(site.news ?? []).filter((n) => !String(n.title ?? '').trim()).map((n) => `${n.date ?? ''} 소식에 제목이 없습니다`),
     ...(site.facility ?? []).filter((f) => /가공량|생산/.test(f.label) && !f.note).map((f) => `"${f.label}"에 기준이 없습니다 (부품마다 달라서 기준이 없으면 약속처럼 읽힙니다. note에 "○○ 부품, 주간 1교대 기준"처럼 적으세요)`),
   ];
 }
@@ -64,6 +66,7 @@ const PAGES = [
   { path: '/', file: 'index.html', menu: '홈' },
   { path: '/about/', file: 'about/index.html', menu: '회사 소개' },
   { path: '/trust/', file: 'trust/index.html', menu: '품질·인증' },
+  { path: '/info/', file: 'info/index.html', menu: '정보', when: (site) => infoOn(site) }, // 16장: site.json에 info가 있을 때만
   { path: '/contact/', file: 'contact/index.html', menu: '문의' },
   { path: '/privacy/', file: 'privacy/index.html' }, // 메뉴에는 없고 문의 양식과 맨 아래 줄에서 연결한다
 ];
@@ -109,7 +112,7 @@ function layout(site, page, { title, description, body }) {
           site.seo?.googleVerification && `<meta name="google-site-verification" content="${esc(site.seo.googleVerification)}">`,
         ].filter(Boolean)
       : [];
-  const nav = PAGES.filter((p) => p.menu).map((p) => `<a href="${p.path}"${p.path === page.path ? ' aria-current="page"' : ''}>${p.menu}</a>`).join('');
+  const nav = PAGES.filter((p) => p.menu && (!p.when || p.when(site))).map((p) => `<a href="${p.path}"${p.path === page.path ? ' aria-current="page"' : ''}>${p.menu}</a>`).join('');
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -175,12 +178,12 @@ const drawingField = (d) => `<div class="field"><label for="f-drawings">도면</
  * 값은 public/market.js가 Supabase에서 읽어 채운다. 읽지 못하면 상자는 숨은 채로 남는다.
  * note = 우리 회사 견적 원칙 한 문장. 이 문장이 있어야 숫자가 손님의 결정으로 이어진다.
  */
-const marketBox = (site, q) => {
+const marketBox = (site, q, title = '견적 전에 참고하세요', { summary = false } = {}) => {
   const m = site.market;
   if (!m || !q) return '';
   if (!String(m.note ?? '').trim()) throw new Error('market.note에 견적 원칙 한 문장을 넣으세요(15장). 예: 견적은 발행일 기준 14일 유효합니다.');
-  return `<section id="market" class="market" data-url="${esc(q.url)}" data-key="${esc(q.key)}" hidden><h2>견적 전에 참고하세요</h2>
-<ul class="market-list"></ul>
+  return `<section id="market" class="market" data-url="${esc(q.url)}" data-key="${esc(q.key)}" hidden><h2>${esc(title)}</h2>
+${summary ? '<p class="market-summary" hidden></p>\n' : ''}<ul class="market-list"></ul>
 <p class="market-late" hidden>갱신이 늦어지고 있습니다. 기준일을 확인해 주세요.</p>
 <p class="note market-source"></p>
 <p class="market-note"><strong>견적 안내</strong> ${esc(m.note)}</p>
@@ -214,6 +217,22 @@ const caseCard = (k) => {
 };
 const sec = (title, items, wrap, fn) => ((items ?? []).length ? `<section><h2>${title}</h2>${wrap(list(items, fn))}</section>` : '');
 
+/**
+ * 시장 정보 페이지(16장). site.json에 info가 있고, 보여 줄 것(문의 양식의 Supabase 값 또는 공장 소식)이 있을 때 켜진다.
+ * 사장님이 손대지 않아도 평일마다 바뀌는 것만 싣는다: 소재값 4가지(12달 그래프, 상자 위 요약 한 줄)·환율 3가지.
+ * 업계 신문 기사는 싣지 않는다(2026-12-09): 회원 전용 기사·자동 수집 금지 약관을 신문마다 따져야 한다.
+ * 켜지면 15장 문의 페이지의 소재값·환율 상자는 이 페이지로 옮겨진다.
+ */
+const infoOn = (site) => Boolean(site.info) && (Boolean(inquiryConfig(site)) || (site.news ?? []).length > 0);
+
+/**
+ * 공장 소식(16장, 선택): 사장님이 쓰는 짧은 글. 비워 두면 칸이 보이지 않는다. 날짜가 최근일수록 "지금도 돌아가는 공장"으로 읽힌다.
+ * 새것이 위로 오게 날짜로 줄 세운다. 날짜는 2026-12-08 모양, 화면에는 "2026년 12월 8일"
+ */
+const newsSorted = (site) => [...(site.news ?? [])].sort((a, b) => b.date.localeCompare(a.date));
+const dateText = (d) => { const [y, m, day] = d.split('-').map(Number); return `${y}년 ${m}월 ${day}일`; };
+const newsItem = (n) => `<li><time datetime="${esc(n.date)}">${dateText(n.date)}</time><h3>${esc(n.title)}</h3>${n.text ? `<p>${esc(n.text)}</p>` : ''}</li>`;
+
 function pages(site) {
   const c = site.company;
   const q = inquiryConfig(site);
@@ -227,9 +246,11 @@ function pages(site) {
       body: `<section class="hero">
 <h1>${esc(c.tagline)}</h1>
 <p>${esc(c.intro)}</p>
-<a class="cta" href="/contact/">견적 문의하기</a>
+<a class="cta" href="/contact/">견적 문의하기</a>${q && site.market && infoOn(site) ? `<a id="market-strip" class="market-strip" href="/info/" data-url="${esc(q.url)}" data-key="${esc(q.key)}" hidden><b>오늘 시장</b> <span class="strip-values"></span> <span class="strip-go" aria-hidden="true">→</span></a><script type="module" src="/market.js"></script>` : ''}
 </section>
 ${sec('할 수 있는 일', site.highlights, (x) => `<ul class="cards">${x}</ul>`, (h) => `<li><h3>${esc(h.title)}</h3><p>${esc(h.text)}</p></li>`)}
+${infoOn(site) ? sec('공장 소식', newsSorted(site).slice(0, 3), (x) => `<ol class="news">${x}</ol>`, newsItem) : ''}
+${infoOn(site) ? `<p class="more-link info-link"><a href="/info/">소재값·환율 흐름 보기 <span aria-hidden="true">→</span></a></p>` : ''}
 ${sec('일하는 순서', site.process, (x) => `<ol class="steps">${x}</ol>`, (p) => `<li><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></li>`)}
 ${sec('가공 범위', site.capabilities, (x) => `<dl class="facts">${x}</dl>`, (x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(x.value)}</dd></div>`)}`,
     },
@@ -250,6 +271,14 @@ ${sec('인증', site.trust?.certifications, (x) => `<ul class="cards">${x}</ul>`
 ${sec('검사 방식', site.trust?.inspection, (x) => `<ul>${x}</ul>`, (x) => `<li>${esc(x)}</li>`)}
 <section><h2>검사 설비</h2><p>${esc((site.equipment ?? []).filter((e) => /측정|검사/.test(e.name)).map((e) => `${e.name} ${e.count}대`).join(', ') || '상담 시 안내드립니다.')}</p></section>`,
     },
+    '/info/': infoOn(site) && {
+      title: `시장 정보 | ${c.name}`,
+      description: `견적 전에 참고할 소재값(철강·알루미늄·구리·냉연강판) 12달 흐름과 환율(달러·엔·위안)을 평일마다 갱신해 보여 드립니다.`,
+      body: `<h1>시장 정보</h1>
+<p>${esc(site.info.intro ?? '견적 전에 참고하실 수 있게 소재값·환율을 평일마다 받아 옵니다.')}</p>
+${marketBox(site, q, '소재값·환율', { summary: true })}
+${sec('공장 소식', newsSorted(site), (x) => `<ol class="news">${x}</ol>`, newsItem)}`,
+    },
     '/contact/': {
       title: `견적 문의 | ${c.name}`,
       description: `${c.name}에 견적을 문의하는 방법입니다. 도면과 수량을 보내 주세요.`,
@@ -257,7 +286,7 @@ ${sec('검사 방식', site.trust?.inspection, (x) => `<ul>${x}</ul>`, (x) => `<
 <section><h2>이것을 보내 주시면 견적이 빨라집니다</h2><ol>${list(site.contact.send, (x) => `<li>${esc(x)}</li>`)}</ol></section>
 <section><h2>연락처</h2><dl class="facts">${list(site.contact.methods, (m) => `<div><dt>${esc(m.label)}</dt><dd>${contactValue(m.value)}</dd></div>`)}</dl>
 ${q ? '' : `<p class="note">${esc(site.contact.formNote)}</p>`}</section>
-${marketBox(site, q)}
+${infoOn(site) ? '' : marketBox(site, q) /* 16장 시장 정보 페이지가 켜지면 상자는 그 페이지로 옮겨진다 */}
 ${q ? inquiryForm(site, q) : ''}`,
     },
     '/privacy/': privacyOn(site) && {

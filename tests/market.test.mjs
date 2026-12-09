@@ -165,7 +165,7 @@ test('오래된 값: 환율은 7일, 물가는 90일이 넘으면 늦었다고 �
 
 test('문의 페이지: market이 있으면 양식 위에 숨은 상자와 견적 원칙 문장이 나온다', () => {
   // 문의 양식이 켜져 있어야 상자가 나온다. 독자가 자기 값을 넣기 전에도 돌도록 시험용 주소·공개 키를 쓴다
-  const base = loadSite();
+  const base = { ...loadSite(), info: undefined }; // 시장 정보 페이지가 없을 때(15장 상태) 문의 페이지에 상자가 나온다
   // 시작 템플릿은 처리방침 빈칸과 market이 비어 있다(12·15장에서 채운다). 비어 있으면 시험용 값으로 채운다
   const privacy = { ...base.privacy, retention: base.privacy?.retention || '1년', manager: base.privacy?.manager || '대표', contact: base.privacy?.contact || 'contact@example.com', effective: base.privacy?.effective || '2026년 12월 3일' };
   const market = base.market ?? { note: '견적은 발행일 기준 14일 유효합니다. 재질·규격·수량이 바뀌면 다시 견적드립니다.' };
