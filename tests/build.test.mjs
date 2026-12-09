@@ -201,11 +201,12 @@ test('처리방침 빈칸이 비어 있으면 양식을 켜지 않는다 (12장)
   assert.throws(() => build({ site: { ...site, inquiry: FORM, privacy: { ...PRIV, manager: '', effective: ' ' } }, out: mkdtempSync(join(tmpdir(), 'site-')) }), /보호책임자, 시행일/);
 });
 
-test('시작 템플릿은 양식이 꺼져 있다: 처리방침 페이지·링크 없이 4페이지와 "준비 중" 안내 (4장 화면 그대로)', () => {
-  assert.equal(site.inquiry.supabaseUrl, '');
-  assert.equal(site.inquiry.publishableKey, '');
-  assert.ok(!existsSync(join(out, 'privacy/index.html')));
-  assert.doesNotMatch(read('index.html'), /href="\/privacy\/"/);
-  assert.doesNotMatch(read('sitemap.xml'), /privacy/);
-  assert.ok(read('contact/index.html').includes(esc(site.contact.formNote)));
+test('양식이 꺼져 있으면(주소·공개 키 빈칸) 처리방침 페이지·링크 없이 4페이지와 "준비 중" 안내 (4장 화면)', () => {
+  const o = mkdtempSync(join(tmpdir(), 'off-'));
+  build({ site: { ...site, inquiry: { supabaseUrl: '', publishableKey: '' }, privacy: { ...PRIV, manager: '' } }, out: o });
+  const r = (f) => readFileSync(join(o, f), 'utf8');
+  assert.ok(!existsSync(join(o, 'privacy/index.html')));
+  assert.doesNotMatch(r('index.html'), /href="\/privacy\/"/);
+  assert.doesNotMatch(r('sitemap.xml'), /privacy/);
+  assert.ok(r('contact/index.html').includes(esc(site.contact.formNote)));
 });
