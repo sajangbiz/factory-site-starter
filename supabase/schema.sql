@@ -45,6 +45,7 @@ declare
   today   date := (now() at time zone 'Asia/Seoul')::date;
   n       int;
   v_no    text;
+  d       record;
   v_name  text := trim(coalesce(payload->>'name', ''));
   v_phone text := nullif(trim(coalesce(payload->>'phone', '')), '');
   v_email text := nullif(lower(trim(coalesce(payload->>'email', ''))), '');
@@ -102,6 +103,34 @@ begin
           nullif(trim(coalesce(payload->>'due', '')), ''),
           nullif(trim(coalesce(payload->>'memo', '')), ''),
           true);
+
+  -- 14장 도면: 양식이 방금 보관함(drawings)에 올린 파일을 이 문의에 붙인다.
+  -- 도면 칸이 없으면(12·13장) 이 부분은 건너뛴다. 맞지 않는 파일은 오류 없이 빼고 문의는 저장한다.
+  if coalesce((payload->>'drawing_by_mail')::boolean, false) then
+    update private.inquiries set drawing_by_mail = true where no = v_no;
+  end if;
+  if coalesce(payload->>'drawings_failed', '') ~ '^[1-3]$' then  -- 손님 화면에서 올리기 실패한 수(1~3)
+    update private.inquiries set drawing_failed = (payload->>'drawings_failed')::smallint where no = v_no;
+  end if;
+  if jsonb_typeof(payload->'drawings') = 'array' then
+    for d in
+      select x->>'path' as path, left(trim(coalesce(x->>'name', '')), 200) as name, o.metadata->>'size' as size
+      from jsonb_array_elements(payload->'drawings') with ordinality as a(x, k)
+      join storage.objects o on o.bucket_id = 'drawings' and o.name = x->>'path'
+      where k <= 3                                                -- 3개까지
+        and o.created_at > now() - interval '1 hour'              -- 방금 올린 파일만
+        and not exists (select 1 from private.inquiry_drawings t where t.path = x->>'path')  -- 남의 문의에 붙은 파일은 안 됨
+      order by k
+    loop
+      insert into private.inquiry_drawings(inquiry_no, seq, path, name, size)
+      values (v_no,
+              (select count(*) + 1 from private.inquiry_drawings t where t.inquiry_no = v_no),
+              d.path,
+              coalesce(nullif(d.name, ''), regexp_replace(d.path, '^.*/', '')),
+              coalesce(d.size::bigint, 0))
+      on conflict (path) do nothing;                                -- 같은 파일을 두 번 보내도 한 번만
+    end loop;
+  end if;
   return v_no;
 end;
 $$;

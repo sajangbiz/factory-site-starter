@@ -62,6 +62,8 @@ grant execute on function public.kakao_token_save(text)       to service_role;
 grant execute on function public.inquiry_mark_notified(text)  to service_role;
 
 -- 알림 함수 부르기 (Vault의 주소와 비밀 키를 쓴다). 실패해도 오류를 밖으로 내지 않는다
+-- 기다리는 시간은 30초. 정하지 않으면 5초인데, 한참 쉬던 함수가 깨어나는 아침 예약 작업이
+-- 5초를 넘겨 "시간 초과"로 남았다(14장 시험, 2026-12-07).
 create or replace function private.call_notify(body jsonb)
 returns void
 language plpgsql
@@ -75,7 +77,8 @@ begin
       'Content-Type', 'application/json',
       'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'secret_key')
     ),
-    body := body
+    body := body,
+    timeout_milliseconds := 30000
   );
 exception when others then
   -- Vault 값이 없거나 네트워크 오류여도 문의 저장은 막지 않는다

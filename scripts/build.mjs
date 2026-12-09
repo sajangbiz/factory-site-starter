@@ -85,7 +85,19 @@ export function inquiryConfig(site) {
     throw new Error('inquiry.publishableKey에 비밀 키가 들어 있습니다. 바로 지우고, Supabase에서 그 비밀 키를 새로 바꾸세요(12장). 공개 키는 sb_publishable_로 시작합니다.');
   if (!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(key)) throw new Error('inquiry.publishableKey가 공개 키가 아닙니다. sb_publishable_로 시작하는 값을 넣으세요.');
   if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(url)) throw new Error(`inquiry.supabaseUrl이 Supabase 프로젝트 주소가 아닙니다: ${url} (예: https://abcdefghijklmnopqrst.supabase.co)`);
-  return { url, key };
+  return { url, key, drawings: drawingsConfig(q.drawings) };
+}
+
+/** 도면 받기 설정 (14장). 비우면 12장처럼 "도면은 메일로" 안내만 나온다. supabase/drawings.sql과 숫자가 같아야 한다 */
+export const DRAWING_LIMITS = { maxFiles: 3, maxMB: 10 };
+function drawingsConfig(d) {
+  if (!d) return null;
+  const types = [].concat(d.types ?? []).map((t) => String(t).toLowerCase().replace(/^\./, ''));
+  if (!(d.maxFiles >= 1 && d.maxFiles <= DRAWING_LIMITS.maxFiles)) throw new Error(`inquiry.drawings.maxFiles는 1~${DRAWING_LIMITS.maxFiles}입니다`);
+  if (!(d.maxMB > 0 && d.maxMB <= DRAWING_LIMITS.maxMB)) throw new Error(`inquiry.drawings.maxMB는 ${DRAWING_LIMITS.maxMB} 이하입니다(바꾸려면 drawings.sql도 같이)`);
+  if (!types.length || types.some((t) => !/^[a-z0-9]{2,5}$/.test(t))) throw new Error('inquiry.drawings.types에 파일 형식(pdf, dwg …)을 넣으세요');
+  if (types.includes('zip')) throw new Error('압축 파일(zip)은 안을 볼 수 없어 받지 않습니다(14장). 메일로 받으세요');
+  return { maxFiles: d.maxFiles, maxMB: d.maxMB, keepDays: d.keepDays ?? 30, types };
 }
 
 function layout(site, page, { title, description, body }) {
@@ -126,13 +138,13 @@ ${footer(site)}
 `;
 }
 
-/** 문의 양식 (12장). 필수: 이름·품목·연락처(전화 또는 이메일)·동의. 도면은 받지 않고 메일로 안내한다(14장 전까지) */
+/** 문의 양식 (12장). 필수: 이름·품목·연락처(전화 또는 이메일)·동의. 도면은 14장 설정(inquiry.drawings)이 있으면 받고, 없으면 메일로 안내한다 */
 const inquiryForm = (site, q) => {
   const p = site.privacy ?? {};
   const field = (name, label, attrs = '', hint = '') =>
     `<div class="field"><label for="f-${name}">${label}</label>${hint ? `<small id="h-${name}">${hint}</small>` : ''}<input id="f-${name}" name="${name}" ${attrs}${hint ? ` aria-describedby="h-${name}"` : ''}></div>`;
   return `<section><h2>온라인 견적 문의</h2>
-<form id="inquiry" class="inquiry" data-url="${esc(q.url)}" data-key="${esc(q.key)}" novalidate>
+<form id="inquiry" class="inquiry" data-url="${esc(q.url)}" data-key="${esc(q.key)}"${q.drawings ? ` data-drawings-max="${q.drawings.maxFiles}" data-drawings-mb="${q.drawings.maxMB}" data-drawings-types="${esc(q.drawings.types.join(','))}"` : ''} novalidate>
 <p class="note"><b class="req">*</b> 표시는 꼭 적어 주세요. 전화와 이메일은 둘 중 하나만 적어도 됩니다.</p>
 ${field('name', '이름 <b class="req">*</b>', 'autocomplete="name" maxlength="50" required')}
 ${field('company', '회사명', 'autocomplete="organization" maxlength="100"')}
@@ -143,8 +155,8 @@ ${field('quantity', '수량', 'maxlength="50"', '예: 시제품 2개, 월 500개
 ${field('due', '희망 납기', 'maxlength="50"', '예: 3월 말')}
 <div class="field"><label for="f-memo">내용</label><textarea id="f-memo" name="memo" rows="5" maxlength="1000"></textarea></div>
 <div class="hp" aria-hidden="true"><label for="f-website">이 칸은 비워 두세요</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
-<p class="note">도면은 이 양식으로 받지 않습니다. 접수 뒤 나오는 <b>접수 번호</b>를 메일 제목에 적어 위 이메일로 보내 주세요.</p>
-<div class="consent"><p>개인정보 수집·이용 안내: 이름, 연락처(전화·이메일), 회사명과 문의 내용을 견적 회신에만 쓰고 <b>${esc(p.retention ?? '1년')}</b> 보관한 뒤 지웁니다. 동의하지 않으셔도 위 전화·이메일로 문의하실 수 있습니다. <a href="/privacy/">개인정보처리방침</a></p>
+${q.drawings ? drawingField(q.drawings) : '<p class="note">도면은 이 양식으로 받지 않습니다. 접수 뒤 나오는 <b>접수 번호</b>를 메일 제목에 적어 위 이메일로 보내 주세요.</p>'}
+<div class="consent"><p>개인정보 수집·이용 안내: 이름, 연락처(전화·이메일), 회사명과 문의 내용을 견적 회신에만 쓰고 <b>${esc(p.retention ?? '1년')}</b> 보관한 뒤 지웁니다.${q.drawings ? ` 올린 도면 파일은 ${q.drawings.keepDays}일 뒤 지웁니다.` : ''} 동의하지 않으셔도 위 전화·이메일로 문의하실 수 있습니다. <a href="/privacy/">개인정보처리방침</a></p>
 <label class="check"><input type="checkbox" name="consent" required> 위 내용에 동의합니다 <b class="req">*</b></label></div>
 <button type="submit">문의 보내기</button>
 <p class="status" role="status" aria-live="polite"></p>
@@ -153,15 +165,21 @@ ${field('due', '희망 납기', 'maxlength="50"', '예: 3월 말')}
 <script src="/inquiry.js" defer></script></section>`;
 };
 
+/** 도면 칸 (14장). 파일 3개까지, 하나에 10MB. 크면 메일로. "업로드 없이 메일로" 칸을 켜면 파일 칸은 쓰지 않는다 */
+const drawingField = (d) => `<div class="field"><label for="f-drawings">도면</label><small id="h-drawings">파일 ${d.maxFiles}개까지, 하나에 ${d.maxMB}MB까지 (${esc(d.types.join(', ').toUpperCase())}). 도면은 견적에만 쓰고 ${d.keepDays}일 뒤 자동으로 지웁니다.</small><input id="f-drawings" name="drawings" type="file"${d.maxFiles > 1 ? ' multiple' : ''} accept="${esc(d.types.map((t) => `.${t}`).join(','))}" aria-describedby="h-drawings"></div>
+<label class="check"><input type="checkbox" name="drawing_by_mail"> 업로드 없이 메일로 보낼게요</label>
+<p class="note">${d.maxMB}MB가 넘는 파일이나 ${d.maxFiles}개를 넘는 도면은 접수 뒤 나오는 <b>접수 번호</b>를 메일 제목에 적어 위 이메일로 보내 주세요. 모두 메일로 보내실 때는 위 칸을 켜 주세요.</p>`;
+
 /** 개인정보처리방침 (12장). 빈칸은 site.json의 privacy에서 채운다. 작성용 예시이므로 우리 회사 사정에 맞게 확인한다 */
 const privacyBody = (site) => {
   const c = site.company;
   const p = site.privacy;
+  const d = site.inquiry?.drawings; // 14장: 도면을 받으면 항목과 보관 기간을 더한다
   return `<h1>개인정보처리방침</h1>
 <p>${esc(c.name)}(이하 "회사")는 홈페이지 견적 문의로 받은 개인정보를 아래와 같이 처리합니다.</p>
 <h2>1. 처리 목적</h2><p>견적 문의에 회신하고 상담하는 데에만 씁니다. 광고나 홍보에는 쓰지 않습니다.</p>
-<h2>2. 처리 항목</h2><p>필수: 이름, 연락처(전화 또는 이메일), 품목. 선택: 회사명, 수량, 희망 납기, 문의 내용.</p>
-<h2>3. 보유 기간과 파기</h2><p>접수일로부터 ${esc(p.retention)} 보관한 뒤 지웁니다. 전자 파일은 되살릴 수 없는 방법으로 지웁니다.</p>
+<h2>2. 처리 항목</h2><p>필수: 이름, 연락처(전화 또는 이메일), 품목. 선택: 회사명, 수량, 희망 납기, 문의 내용${d ? ', 도면 파일' : ''}.</p>
+<h2>3. 보유 기간과 파기</h2><p>접수일로부터 ${esc(p.retention)} 보관한 뒤 지웁니다. 전자 파일은 되살릴 수 없는 방법으로 지웁니다.${d ? ` 도면 파일은 견적에만 쓰고, 올린 날로부터 ${esc(d.keepDays ?? 30)}일 뒤 자동으로 지웁니다.` : ''}</p>
 <h2>4. 제3자 제공</h2><p>다른 회사나 사람에게 제공하지 않습니다. 법에 따라 요구받는 경우는 예외입니다.</p>
 <h2>5. 처리 위탁</h2>${[].concat(p.processor ?? []).map((x) => `<p>${esc(x)}</p>`).join('')}
 <h2>6. 정보주체의 권리</h2><p>문의하신 분은 언제든지 자기 개인정보를 보거나 고치거나 지우도록 요청할 수 있습니다. 아래 연락처로 요청하시면 지체 없이 처리합니다.</p>

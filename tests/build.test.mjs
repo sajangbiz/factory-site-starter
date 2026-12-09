@@ -159,7 +159,10 @@ test('시작 템플릿에는 책 계정 값이 없다 (소유 확인 값은 독�
 });
 
 // 12장 문의 양식 시험: 독자가 자기 값을 넣기 전에도 돌도록 시험용 주소·공개 키로 따로 만든다
-const FORM = { supabaseUrl: 'https://abcdefghijklmnopqrst.supabase.co', publishableKey: 'sb_publishable_test_only_key' };
+// 14장 도면 설정: 시작 템플릿 site.json에는 없다(4단계에서 켠다). 켠 뒤에는 그 값으로, 켜기 전에는 책의 값으로 시험한다
+const DRAWINGS = site.inquiry?.drawings ?? { maxFiles: 3, maxMB: 10, keepDays: 30, types: ['pdf', 'dwg', 'dxf', 'step', 'stp', 'igs', 'iges', 'jpg', 'jpeg', 'png'] };
+// 시작 템플릿은 도면을 꺼 둔다: site.json에 inquiry.drawings가 없다(14장 4단계에서 넣는다)
+const FORM = { supabaseUrl: 'https://abcdefghijklmnopqrst.supabase.co', publishableKey: 'sb_publishable_test_only_key', drawings: DRAWINGS };
 const PRIV = { ...site.privacy, retention: '1년', manager: '대표', contact: 'contact@example.com', effective: '2026년 12월 3일' };
 const formOut = mkdtempSync(join(tmpdir(), 'form-'));
 build({ site: { ...site, inquiry: FORM, privacy: PRIV }, out: formOut });
@@ -220,4 +223,44 @@ test('처리방침 위탁(12·13장): 13장에서 카톡 알림(카카오)을 �
   assert.match(part, /Supabase Inc\./);
   assert.match(part, /주식회사 카카오/);
   assert.equal((part.match(/<p>/g) ?? []).length, 2, '위탁 한 곳에 한 문단');
+});
+
+test('도면 받기(14장): 파일 칸(3개·10MB·형식), "메일로" 선택칸, 30일 삭제 안내가 양식과 처리방침에 나온다', () => {
+  const h = readForm('contact/index.html');
+  const d = FORM.drawings;
+  assert.match(h, /<input id="f-drawings" name="drawings" type="file" multiple accept="\.pdf,\.dwg,/);
+  assert.match(h, new RegExp(`data-drawings-max="${d.maxFiles}" data-drawings-mb="${d.maxMB}"`));
+  assert.match(h, /name="drawing_by_mail"/);
+  assert.ok(h.includes('도면은 견적에만 쓰고 30일 뒤 자동으로 지웁니다.'), 'DK 결정 문구 그대로');
+  assert.doesNotMatch(h, /도면은 이 양식으로 받지 않습니다/);
+  assert.ok(h.includes('보관한 뒤 지웁니다. 올린 도면 파일은 30일 뒤 지웁니다.'), '동의 상자에도 도면 30일(DK 결정)');
+  assert.ok(h.includes('10MB가 넘는 파일이나 3개를 넘는 도면은'), '나머지만 메일로 — "메일로" 칸을 켜면 파일이 다 빠진다(14장 시험)');
+  assert.doesNotMatch(h, /파일이 많으면 위 칸을 켜고/);
+  const p = readForm('privacy/index.html');
+  assert.match(p, /문의 내용, 도면 파일\.<\/p>/);
+  assert.match(p, /30일 뒤 자동으로 지웁니다/);
+});
+test('도면을 켰으면(14장 4단계) 처리방침 위탁에도 도면 저장과 카톡 내려받기 링크를 적었다', { skip: !site.inquiry?.drawings && '도면이 아직 꺼져 있음' }, () => {
+  const w = [].concat(site.privacy.processor ?? []).join(' ');
+  assert.match(w, /도면/, '보관(Supabase) 줄에 도면 파일');
+  assert.match(w, /도면 내려받기 링크/, '카카오 줄에 도면 링크');
+});
+
+test('도면 설정을 비우면 12장처럼 "도면은 메일로" 안내만 나온다', () => {
+  const o = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: { ...site, inquiry: { ...FORM, drawings: undefined }, privacy: PRIV }, out: o });
+  const h = readFileSync(join(o, 'contact/index.html'), 'utf8');
+  assert.doesNotMatch(h, /type="file"/);
+  assert.match(h, /도면은 이 양식으로 받지 않습니다/);
+  assert.doesNotMatch(h, /올린 도면 파일은/, '동의 상자에 도면 문장 없음');
+  const p = readFileSync(join(o, 'privacy/index.html'), 'utf8');
+  assert.match(p, /희망 납기, 문의 내용\.<\/p>/, '처리 항목에 도면 없음');
+  assert.doesNotMatch(p, /자동으로 지웁니다/);
+});
+
+test('도면 설정이 drawings.sql 한도를 넘거나 zip을 넣으면 홈페이지를 만들지 않는다', () => {
+  const tryD = (drawings) => () => build({ site: { ...site, inquiry: { ...FORM, drawings } }, out: mkdtempSync(join(tmpdir(), 'site-')) });
+  assert.throws(tryD({ ...FORM.drawings, maxFiles: 5 }), /maxFiles/);
+  assert.throws(tryD({ ...FORM.drawings, maxMB: 50 }), /maxMB/);
+  assert.throws(tryD({ ...FORM.drawings, types: ['pdf', 'zip'] }), /zip/);
 });
