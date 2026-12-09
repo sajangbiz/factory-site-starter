@@ -110,7 +110,7 @@ $$;
 revoke all on function public.submit_inquiry(jsonb) from public;
 grant execute on function public.submit_inquiry(jsonb) to anon;
 
--- 무료 프로젝트가 오래 쉬면 멈춘다. 매주 GitHub Actions가 이 함수를 불러 깨운다. 어떤 표도 읽지 않는다
+-- 무료 프로젝트가 오래 쉬면 멈춘다. 매일 GitHub Actions가 이 함수를 불러 깨운다. 어떤 표도 읽지 않는다
 create or replace function public.ping()
 returns int
 language sql

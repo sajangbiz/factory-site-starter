@@ -210,3 +210,14 @@ test('양식이 꺼져 있으면(주소·공개 키 빈칸) 처리방침 페이�
   assert.doesNotMatch(r('sitemap.xml'), /privacy/);
   assert.ok(r('contact/index.html').includes(esc(site.contact.formNote)));
 });
+
+test('처리방침 위탁(12·13장): 13장에서 카톡 알림(카카오)을 더하면 위탁이 두 문단이 된다', () => {
+  const o = mkdtempSync(join(tmpdir(), 'kakao-'));
+  const processor = [PRIV.processor, '새 문의 알림: 주식회사 카카오 (카카오톡 "나에게 보내기"로 회사 담당자 본인에게 알립니다)'];
+  build({ site: { ...site, inquiry: FORM, privacy: { ...PRIV, processor } }, out: o });
+  const h = readFileSync(join(o, 'privacy/index.html'), 'utf8');
+  const part = h.slice(h.indexOf('5. 처리 위탁'), h.indexOf('6. 정보주체'));
+  assert.match(part, /Supabase Inc\./);
+  assert.match(part, /주식회사 카카오/);
+  assert.equal((part.match(/<p>/g) ?? []).length, 2, '위탁 한 곳에 한 문단');
+});
