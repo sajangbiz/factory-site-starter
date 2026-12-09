@@ -170,6 +170,23 @@ const drawingField = (d) => `<div class="field"><label for="f-drawings">도면</
 <label class="check"><input type="checkbox" name="drawing_by_mail"> 업로드 없이 메일로 보낼게요</label>
 <p class="note">${d.maxMB}MB가 넘는 파일이나 ${d.maxFiles}개를 넘는 도면은 접수 뒤 나오는 <b>접수 번호</b>를 메일 제목에 적어 위 이메일로 보내 주세요. 모두 메일로 보내실 때는 위 칸을 켜 주세요.</p>`;
 
+/**
+ * 소재 가격·환율 상자 (15장). site.json에 market이 있고 문의 양식(inquiry)이 켜져 있을 때만.
+ * 값은 public/market.js가 Supabase에서 읽어 채운다. 읽지 못하면 상자는 숨은 채로 남는다.
+ * note = 우리 회사 견적 원칙 한 문장. 이 문장이 있어야 숫자가 손님의 결정으로 이어진다.
+ */
+const marketBox = (site, q) => {
+  const m = site.market;
+  if (!m || !q) return '';
+  if (!String(m.note ?? '').trim()) throw new Error('market.note에 견적 원칙 한 문장을 넣으세요(15장). 예: 견적은 발행일 기준 14일 유효합니다.');
+  return `<section id="market" class="market" data-url="${esc(q.url)}" data-key="${esc(q.key)}" hidden><h2>견적 전에 참고하세요</h2>
+<ul class="market-list"></ul>
+<p class="market-late" hidden>갱신이 늦어지고 있습니다. 기준일을 확인해 주세요.</p>
+<p class="note market-source"></p>
+<p class="market-note"><strong>견적 안내</strong> ${esc(m.note)}</p>
+<script type="module" src="/market.js"></script></section>`;
+};
+
 /** 개인정보처리방침 (12장). 빈칸은 site.json의 privacy에서 채운다. 작성용 예시이므로 우리 회사 사정에 맞게 확인한다 */
 const privacyBody = (site) => {
   const c = site.company;
@@ -240,6 +257,7 @@ ${sec('검사 방식', site.trust?.inspection, (x) => `<ul>${x}</ul>`, (x) => `<
 <section><h2>이것을 보내 주시면 견적이 빨라집니다</h2><ol>${list(site.contact.send, (x) => `<li>${esc(x)}</li>`)}</ol></section>
 <section><h2>연락처</h2><dl class="facts">${list(site.contact.methods, (m) => `<div><dt>${esc(m.label)}</dt><dd>${contactValue(m.value)}</dd></div>`)}</dl>
 ${q ? '' : `<p class="note">${esc(site.contact.formNote)}</p>`}</section>
+${marketBox(site, q)}
 ${q ? inquiryForm(site, q) : ''}`,
     },
     '/privacy/': privacyOn(site) && {

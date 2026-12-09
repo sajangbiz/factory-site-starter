@@ -49,11 +49,12 @@ Cloudflare → 컴퓨트(Compute) → Workers & Pages → Create application →
 - `url`을 우리 회사 주소로 바꿔야 검색 등록(6장)이 맞게 됩니다.
 - 비밀번호와 비밀 키(`sb_secret_`)는 이 폴더에 넣지 않습니다. 12장의 공개 키(`sb_publishable_`)만 `site.json`에 넣습니다. 비밀 키를 넣으면 만들기가 멈춥니다.
 
-## 꺼져 있는 것 (12~14장에서 켭니다)
+## 꺼져 있는 것 (12~15장에서 켭니다)
 - 온라인 문의 양식과 문의함: 장치(`supabase/schema.sql`, `public/inquiry.js`, 매일 깨우기 `.github/workflows/keep-alive.yml`)는 들어 있습니다. `site.json`의 `inquiry`(Supabase 주소·공개 키)와 `privacy`(처리방침 빈칸)를 채우면 문의 페이지에 양식과 개인정보처리방침이 생깁니다. 비어 있으면 지금처럼 "준비 중" 안내만 나오고, 깨우기도 건너뜁니다.
 - 새 문의 카카오톡 알림(13장): 알림 장치(`supabase/kakao_notify.sql`), 알림 함수(`supabase/functions/notify-inquiry/`), 첫 연결(`npm run kakao-token`)이 들어 있습니다. 13장에서 카카오 앱을 만들고 Supabase에 올리기 전에는 아무 일도 하지 않습니다.
 - 도면 받기(14장): 보관함 설정(`supabase/drawings.sql`)과 양식의 도면 칸이 들어 있습니다. `site.json`의 `inquiry`에 `drawings`(받는 형식·개수·크기·보관 기간)를 넣으면 양식에 도면 칸이 생깁니다. 넣기 전에는 "도면은 메일로" 안내만 나옵니다.
+- 소재값·환율 상자(15장): 시장 정보 표(`supabase/market.sql`)와 상자(`public/market.js`)가 들어 있습니다. `site.json`에 `market`(견적 안내 한 문장)을 넣으면 문의 페이지 양식 위에 상자가 생깁니다.
 
 ## 이 템플릿이 하지 않는 것 (책의 다음 장에서 붙입니다)
-- 소재값·환율 자동 갱신, 시장 정보 페이지 (15·16장)
+- 시장 정보 페이지 (16장)
 - 방문 통계 (17장)

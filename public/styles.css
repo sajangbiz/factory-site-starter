@@ -81,3 +81,20 @@ th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--li
 .status { margin: 0; font-weight: 700; }
 .status.ok { color: #1a7f37; }
 .status.error, .status .warn { color: #b42318; }
+
+/* ── 소재 가격·환율 상자 (15장). site.json에 market이 있을 때만 문의 페이지에 나온다 ── */
+.market { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px; margin-top: 40px; } /* 위를 띄워 연락처와 붙어 보이지 않게 */
+.market h2 { margin-top: 0; }
+.market-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; }
+.market-list li { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.market-list strong { min-width: 8em; }
+.market-list .value { font-weight: 800; font-size: 1.08rem; font-variant-numeric: tabular-nums; }
+.market-list .changes, .market-list .as-of { color: var(--muted); font-size: .9rem; }
+.market-list .stale .as-of { color: #b42318; }
+/* 휴대폰: 이름 / 값 / 비교 / 기준일을 항목마다 같은 모양으로 한 줄씩 */
+@media (max-width: 600px) { .market-list li { display: grid; gap: 2px; } }
+.market-late { color: #b42318; font-weight: 700; }
+.market-source { margin: 10px 0 0; font-size: .85rem; }
+/* 견적 원칙은 참고값과 다른 것: 숫자 목록과 떨어진 파란 안내 칸 */
+.market-note { margin: 20px 0 0; padding: 14px 18px; background: #eaf1fa; border-left: 4px solid var(--accent); border-radius: 0 6px 6px 0; color: #174d88; font-weight: 700; }
+.market-note strong { display: block; font-size: .85rem; font-weight: 800; margin-bottom: 2px; }

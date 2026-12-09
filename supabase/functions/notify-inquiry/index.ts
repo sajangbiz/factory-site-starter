@@ -1,15 +1,19 @@
 // 문의 카톡 알림 함수 (13장, 14장 도면) — 새 문의가 오면 사장님 카카오톡 "나와의 채팅"으로 알린다.
 // 14장: 도면이 있으면 파일마다 카톡을 한 개씩 더 보낸다([도면 내려받기], 7일 동안 열림).
 //       매일 한 번(DRAWINGS) 30일 지난 도면을 지우고, 지우기 3일 전에 알리고, 문의에 안 붙은 파일을 정리한다.
+// 15장: 평일 한 번(MARKET) 소재 가격·환율을 받아 public.market_data에 저장한다. 실패하면 카톡으로 알린다.
 //
 // 올리는 법: Supabase 관리 화면 → Edge Functions → 새 함수 → 편집기에 이 파일을 통째로 붙여 넣고 Deploy.
 //            함수 설정에서 JWT 검증(Verify JWT)은 끈다. 대신 이 함수가 비밀 키를 직접 확인한다.
 // 함수 Secrets(사장님이 직접 넣는다): KAKAO_REST_API_KEY, KAKAO_CLIENT_SECRET, SITE_URL
+//            15장: ECOS_API_KEY(한국은행), KOREAEXIM_API_KEY(한국수출입은행)
 // 부르는 곳: supabase/kakao_notify.sql의 트리거(새 문의)와 매주 예약 작업(토큰만 갱신),
-//          supabase/drawings.sql의 매일 예약 작업(도면 정리). drawings.sql을 안 했어도(13장까지) 그대로 동작한다.
+//          supabase/drawings.sql의 매일 예약 작업(도면 정리), supabase/market.sql의 평일 예약 작업(소재·환율).
+//          drawings.sql·market.sql을 안 했어도(13장까지) 그대로 동작한다.
 //
 // 🔒 비밀 키가 맞지 않으면 아무것도 하지 않는다. 함수 주소가 알려져도 남이 카톡을 보낼 수 없다.
 // 🔒 고객 정보는 기록(로그)에 남기지 않는다. 실패하면 접수 번호만 남긴다.
+// 🔒 두 기관의 인증키는 주소 안에 들어간다. 그래서 주소는 어디에도(로그·카톡) 남기지 않는다.
 // 이 파일은 타입 표기 없이 쓴다. 그래야 설치 없이 시작 템플릿의 테스트(npm test)로도 검사할 수 있다.
 import { withSupabase } from 'npm:@supabase/server@1';
 
@@ -155,24 +159,170 @@ async function cleanUpDrawings(deps) {
   return { remind: list.remind ?? [], deleted: gone.length, orphans: orphans.length };
 }
 
+// ───────── 15장: 소재 가격·환율 ─────────
+const ECOS_URL = 'https://ecos.bok.or.kr/api/StatisticSearch';
+const EXIM_URL = 'https://oapi.koreaexim.go.kr/site/program/financial/exchangeJSON';
+const ECOS_SOURCE = '한국은행 경제통계시스템(ECOS) 생산자물가지수';
+const EXIM_SOURCE = '한국수출입은행 매매기준율';
+/** 보여 줄 소재 물가. 코드는 한국은행 통계표 404Y014(생산자물가지수 기본분류, 월)의 항목 코드 */
+export const MARKET_ITEMS = [
+  { key: 'steel', name: '철강1차제품', code: '3071AA' },
+  { key: 'aluminum', name: '알루미늄1차제품', code: '307222AA' },
+];
+/** 환율을 찾아 거슬러 올라가는 날 수(주말·연휴·오전 11시 전에는 그날 값이 없다) */
+export const RATE_LOOKBACK_DAYS = 10;
+/** 서버에 연결하지 못했을 때 다시 해 보는 횟수와 그 사이 쉬는 시간(15장 2026-12-08: 수출입은행 연결 실패) */
+export const CONNECT_TRIES = 3;
+const RETRY_WAIT_MS = 3000;
+
+/** 오류 문장에서 주소와 키를 지운다. 주소 안에 인증키가 들어 있어 로그·카톡·응답에 남기면 안 된다 */
+export function scrub(text, secrets = []) {
+  let s = String(text ?? '');
+  for (const k of secrets) if (k) s = s.replaceAll(k, '***').replaceAll(encodeURIComponent(k), '***');
+  return s.replace(/https?:\/\/\S+/gi, '(주소 생략)').replace(/authkey=[^&\s]*/gi, 'authkey=***');
+}
+
+/**
+ * 연결 자체가 안 될 때(fetch가 던질 때)만 잠깐 쉬고 다시 한다. 응답을 받았으면(오류 번호라도) 그대로 돌려준다.
+ * 끝내 안 되면 주소가 들어 있는 원래 오류 대신 "○○ 서버에 연결하지 못했습니다"를 던진다
+ */
+export async function fetchRetry(fetchImpl, url, server, wait = RETRY_WAIT_MS) {
+  for (let i = 1; ; i++) {
+    try {
+      return await fetchImpl(url);
+    } catch {
+      if (i >= CONNECT_TRIES) throw new Error(`${server} 서버에 연결하지 못했습니다(${CONNECT_TRIES}번 시도)`);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+}
+
+/** 한국 날짜. now에 9시간을 더해 UTC로 읽는다 */
+const kst = (now, daysBack = 0) => new Date(now.getTime() + 9 * 3600e3 - daysBack * 86400e3);
+const ymd = (d) => d.toISOString().slice(0, 10).replaceAll('-', '');
+/** n달 전의 YYYYMM (한국 날짜 기준) */
+export const monthsBack = (now, n) => {
+  const d = kst(now);
+  const t = d.getUTCFullYear() * 12 + d.getUTCMonth() - n;
+  return `${Math.floor(t / 12)}${String((t % 12) + 1).padStart(2, '0')}`;
+};
+/** "1,380.5" → 1380.5. 숫자가 아니면 NaN */
+const num = (s) => Number(String(s ?? '').replaceAll(',', '').trim() || NaN);
+
+/** ECOS 행 목록 → 최신 값, 전월, 1년 전 같은 달, 기준일 */
+export function parseIndex(rows) {
+  const r = (rows ?? []).filter((x) => /^\d{6}$/.test(x?.TIME) && Number.isFinite(num(x.DATA_VALUE))).sort((a, b) => a.TIME.localeCompare(b.TIME));
+  if (!r.length) throw new Error('값이 없습니다');
+  const last = r.at(-1);
+  const ago = `${Number(last.TIME.slice(0, 4)) - 1}${last.TIME.slice(4)}`;
+  return {
+    value: num(last.DATA_VALUE),
+    prev: r.length > 1 ? num(r.at(-2).DATA_VALUE) : null,
+    year_ago: num(r.find((x) => x.TIME === ago)?.DATA_VALUE) || null,
+    as_of: `${last.TIME.slice(0, 4)}-${last.TIME.slice(4)}-01`,
+  };
+}
+
+/** 한국은행 ECOS에서 소재 물가 하나 (최근 15달을 받아 계산) */
+export async function fetchIndex(fetchImpl, apiKey, item, now, wait = RETRY_WAIT_MS) {
+  const url = `${ECOS_URL}/${encodeURIComponent(apiKey)}/json/kr/1/20/404Y014/M/${monthsBack(now, 15)}/${monthsBack(now, 0)}/${item.code}`;
+  const res = await fetchRetry(fetchImpl, url, '한국은행', wait);
+  const j = await readJson(res);
+  if (!res.ok) throw new Error(`응답 ${res.status}`);
+  // 오류 문장은 첫 문장만("인증키가 유효하지 않습니다."). 뒤 안내까지 실으면 카톡에서 잘린다(15장 시험)
+  if (!j.StatisticSearch) throw new Error(String(j.RESULT?.MESSAGE ?? j.RESULT?.CODE ?? '알 수 없는 응답').split(/(?<=[.!?])\s/)[0].trim().slice(0, 60));
+  return { key: item.key, name: item.name, unit: '2020=100', source: ECOS_SOURCE, ...parseIndex(j.StatisticSearch.row) };
+}
+
+/** 수출입은행 응답의 result 값 (공식 안내: 1 성공, 2 데이터 코드 오류, 3 인증키 오류, 4 하루 호출 한도 넘음) */
+const EXIM_RESULT = { 2: '데이터 코드 오류', 3: '인증키 오류', 4: '하루 호출 한도를 넘었습니다' };
+
+/** 수출입은행 응답(하루치) → 달러 매매기준율. 그날 값이 없으면(주말·오전 11시 전) null */
+export function parseUsd(list) {
+  if (!Array.isArray(list)) throw new Error('알 수 없는 응답');
+  if (!list.length) return null;
+  const bad = list.find((x) => x?.result !== 1 && x?.result !== '1');
+  if (bad) throw new Error(EXIM_RESULT[bad.result] ?? `result ${bad.result}`);
+  const usd = list.find((x) => x?.cur_unit === 'USD');
+  const v = num(usd?.deal_bas_r);
+  return Number.isFinite(v) ? v : null;
+}
+
+/** 수출입은행에서 달러 환율. 오늘부터 거슬러 올라가 값이 있는 두 영업일을 찾는다(최신, 전 영업일) */
+export async function fetchUsd(fetchImpl, apiKey, now, wait = RETRY_WAIT_MS) {
+  const found = [];
+  for (let back = 0; back < RATE_LOOKBACK_DAYS && found.length < 2; back++) {
+    const day = ymd(kst(now, back));
+    const res = await fetchRetry(fetchImpl, `${EXIM_URL}?authkey=${encodeURIComponent(apiKey)}&searchdate=${day}&data=AP01`, '수출입은행', wait);
+    if (!res.ok) throw new Error(`응답 ${res.status}`);
+    const v = parseUsd(await readJson(res));
+    if (v !== null) found.push({ v, day });
+  }
+  if (!found.length) throw new Error(`최근 ${RATE_LOOKBACK_DAYS}일 동안 값이 없습니다`);
+  const d = found[0].day;
+  return {
+    key: 'usd', name: '미국 달러', unit: '원', source: EXIM_SOURCE,
+    value: found[0].v, prev: found[1]?.v ?? null, year_ago: null,
+    as_of: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`,
+  };
+}
+
+/** 소재 가격·환율을 받아 저장한다. 하나가 실패해도 나머지는 저장한다. 실패한 것의 목록을 돌려준다 */
+async function updateMarket(deps, now) {
+  const rows = [];
+  const failed = [];
+  const ecosKey = deps.env('ECOS_API_KEY');
+  const eximKey = deps.env('KOREAEXIM_API_KEY');
+  const wait = deps.retryWaitMs ?? RETRY_WAIT_MS;
+  // 실패 문장은 scrub을 거쳐서만 남긴다(주소·키가 카톡·응답·로그에 남지 않게)
+  const fail = (name, e) => failed.push(`${name}: ${scrub(e?.message ?? e, [ecosKey, eximKey])}`);
+  for (const item of MARKET_ITEMS) {
+    if (!ecosKey) { failed.push(`${item.name}: 함수 Secrets에 ECOS_API_KEY가 없습니다`); continue; }
+    try { rows.push(await fetchIndex(deps.fetchImpl, ecosKey, item, now, wait)); } catch (e) { fail(item.name, e); }
+  }
+  if (!eximKey) failed.push('달러 환율: 함수 Secrets에 KOREAEXIM_API_KEY가 없습니다');
+  else {
+    try { rows.push(await fetchUsd(deps.fetchImpl, eximKey, now, wait)); } catch (e) { fail('달러 환율', e); }
+  }
+  if (rows.length) {
+    const saved = await deps.rpc('market_save', { rows });
+    if (saved.error) failed.push(`저장 실패: ${saved.error.message}`);
+  }
+  return { saved: rows.map((r) => r.key), failed };
+}
+
+/** 갱신 실패 카톡. 홈페이지에는 옛 값이 기준일과 함께 그대로 보인다 */
+export function buildMarketAlert(failed, siteUrl) {
+  const url = `${siteUrl.replace(/\/+$/, '')}/contact/`;
+  const lines = ['소재·환율 갱신 실패', ...failed.map((f) => `- ${clip(f, 60)}`), '홈페이지에는 전에 받은 값이 기준일과 함께 보입니다.'];
+  return { object_type: 'text', text: lines.join('\n').slice(0, KAKAO_TEXT_MAX), link: { web_url: url, mobile_web_url: url }, button_title: '홈페이지 열기' };
+}
+
 /**
  * 한 번의 호출을 처리한다. deps = { fetchImpl, env(이름), rpc(함수 이름, 인자) → { data, error },
  *   signUrl(위치, 초, 파일 이름) → 내려받기 주소, removeFiles(위치 목록) }
  * INSERT: 토큰 갱신 → 새 토큰 저장 → 문의 카톡 → 도면마다 카톡 → 알림 시각 찍기
  * KEEPALIVE: 토큰만 갱신. DRAWINGS: 도면 지우기·정리 → (있으면) 3일 전 알림
+ * MARKET(15장): 소재 가격·환율 받아 저장 → (실패가 있으면) 카톡. deps.now()가 있으면 그 시각을 쓴다(시험용)
  */
 export async function handle(payload, deps) {
   const type = payload?.type;
   const record = type === 'INSERT' && payload.record?.no ? payload.record : null;
-  if (!record && type !== 'KEEPALIVE' && type !== 'DRAWINGS') return { status: 400, body: { ok: false, reason: 'ignored' } };
+  if (!record && !['KEEPALIVE', 'DRAWINGS', 'MARKET'].includes(type)) return { status: 400, body: { ok: false, reason: 'ignored' } };
 
   const clientId = deps.env('KAKAO_REST_API_KEY');
   const siteUrl = deps.env('SITE_URL');
   if (!clientId || !siteUrl) return { status: 500, body: { ok: false, reason: '함수 Secrets에 KAKAO_REST_API_KEY / SITE_URL이 없습니다' } };
-  const label = record ? ` (${record.no})` : type === 'DRAWINGS' ? ' (도면 정리)' : ' (토큰 갱신)';
+  const label = record ? ` (${record.no})` : { DRAWINGS: ' (도면 정리)', MARKET: ' (소재·환율)' }[type] ?? ' (토큰 갱신)';
 
   try {
     let reminders = [];
+    let marketFailed = [];
+    if (type === 'MARKET') {
+      const m = await updateMarket(deps, deps.now?.() ?? new Date());
+      if (!m.failed.length) return { status: 200, body: { ok: true, saved: m.saved } };
+      marketFailed = m.failed;
+    }
     if (type === 'DRAWINGS') {
       const r = await cleanUpDrawings(deps);
       reminders = r.remind;
@@ -207,10 +357,15 @@ export async function handle(payload, deps) {
       await sendToMe(deps.fetchImpl, t.accessToken, buildDrawingMessage({ ...f, no: f.inquiry_no }, url, siteUrl, { remind: true }));
       await deps.rpc('drawing_mark', { drawing_path: f.path, what: 'reminded' });
     }
+    if (marketFailed.length) {
+      await sendToMe(deps.fetchImpl, t.accessToken, buildMarketAlert(marketFailed, siteUrl));
+      return { status: 502, body: { ok: false, failed: marketFailed } };
+    }
     return { status: 200, body: { ok: true } };
   } catch (e) {
-    console.error(`notify-inquiry 실패${label}: ${e.message}`);
-    return { status: 502, body: { ok: false, error: e.message } };
+    const msg = scrub(e?.message ?? e, [deps.env('ECOS_API_KEY'), deps.env('KOREAEXIM_API_KEY'), deps.env('KAKAO_CLIENT_SECRET'), clientId]);
+    console.error(`notify-inquiry 실패${label}: ${msg}`);
+    return { status: 502, body: { ok: false, error: msg } };
   }
 }
 
