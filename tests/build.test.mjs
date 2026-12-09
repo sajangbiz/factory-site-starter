@@ -157,3 +157,55 @@ test('시작 템플릿에는 책 계정 값이 없다 (소유 확인 값은 독�
   assert.equal(site.seo.naverVerification, '');
   assert.equal(site.seo.googleVerification, '');
 });
+
+// 12장 문의 양식 시험: 독자가 자기 값을 넣기 전에도 돌도록 시험용 주소·공개 키로 따로 만든다
+const FORM = { supabaseUrl: 'https://abcdefghijklmnopqrst.supabase.co', publishableKey: 'sb_publishable_test_only_key' };
+const PRIV = { ...site.privacy, retention: '1년', manager: '대표', contact: 'contact@example.com', effective: '2026년 12월 3일' };
+const formOut = mkdtempSync(join(tmpdir(), 'form-'));
+build({ site: { ...site, inquiry: FORM, privacy: PRIV }, out: formOut });
+const readForm = (p) => readFileSync(join(formOut, p), 'utf8');
+
+test('문의 양식(12장): 공개 키로 켜지고, 처리방침과 보안 정책이 같이 따라온다', () => {
+  const h = readForm('contact/index.html');
+  assert.match(h, /<form id="inquiry"/);
+  for (const n of ['name', 'phone', 'email', 'item', 'company', 'quantity', 'due', 'memo', 'consent', 'website']) assert.match(h, new RegExp(`name="${n}"`), n);
+  assert.match(h, /<script src="\/inquiry\.js" defer><\/script>/);
+  assert.match(h, /href="\/privacy\/"/);
+  assert.ok(existsSync(join(formOut, 'inquiry.js')));
+  assert.ok(existsSync(join(formOut, 'privacy/index.html')));
+  assert.match(readForm('index.html'), /<footer[^>]*>.*href="\/privacy\/"/);
+  assert.match(readForm('_headers'), new RegExp(`connect-src 'self' ${FORM.supabaseUrl.replaceAll('.', '\.')}`));
+  assert.doesNotMatch(readForm('index.html'), /개인정보처리방침<\/a><\/nav>/, '메뉴에는 넣지 않는다');
+});
+
+test('문의 양식을 비우면 양식 대신 "준비 중" 안내가 나오고, 보안 정책도 그대로다', () => {
+  const o = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: { ...site, inquiry: null }, out: o });
+  const h = readFileSync(join(o, 'contact/index.html'), 'utf8');
+  assert.doesNotMatch(h, /<form/);
+  assert.ok(h.includes(esc(site.contact.formNote)));
+  assert.doesNotMatch(readFileSync(join(o, '_headers'), 'utf8'), /Content-Security-Policy:.*connect-src/);
+});
+
+test('비밀 키를 넣으면 홈페이지를 만들지 않는다 (12장 🔒)', () => {
+  const tryKey = (publishableKey, supabaseUrl = FORM.supabaseUrl) => () =>
+    build({ site: { ...site, inquiry: { supabaseUrl, publishableKey } }, out: mkdtempSync(join(tmpdir(), 'site-')) });
+  assert.throws(tryKey('sb_secret_abcdefghijklmnop'), /비밀 키/);
+  assert.throws(tryKey('eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.x'), /비밀 키/);
+  assert.throws(tryKey('아무 글자'), /공개 키가 아닙니다/);
+  assert.throws(tryKey(FORM.publishableKey, 'https://evil.example.com'), /프로젝트 주소가 아닙니다/);
+  assert.throws(() => build({ site: { ...site, inquiry: FORM, privacy: undefined }, out: mkdtempSync(join(tmpdir(), 'site-')) }), /privacy/);
+});
+
+test('처리방침 빈칸이 비어 있으면 양식을 켜지 않는다 (12장)', () => {
+  assert.throws(() => build({ site: { ...site, inquiry: FORM, privacy: { ...PRIV, manager: '', effective: ' ' } }, out: mkdtempSync(join(tmpdir(), 'site-')) }), /보호책임자, 시행일/);
+});
+
+test('시작 템플릿은 양식이 꺼져 있다: 처리방침 페이지·링크 없이 4페이지와 "준비 중" 안내 (4장 화면 그대로)', () => {
+  assert.equal(site.inquiry.supabaseUrl, '');
+  assert.equal(site.inquiry.publishableKey, '');
+  assert.ok(!existsSync(join(out, 'privacy/index.html')));
+  assert.doesNotMatch(read('index.html'), /href="\/privacy\/"/);
+  assert.doesNotMatch(read('sitemap.xml'), /privacy/);
+  assert.ok(read('contact/index.html').includes(esc(site.contact.formNote)));
+});

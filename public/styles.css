@@ -61,3 +61,23 @@ th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--li
 .steps p { margin: 0; color: var(--muted); }
 /* 예제 사이트 안내 줄: site.json의 notice에 값이 있을 때만 나온다. 우리 회사 사이트는 비워 둔다 */
 .notice { margin: 0; padding: 8px 16px; background: #fff4d6; color: #5a4300; font-size: 0.9rem; text-align: center; }
+
+/* 문의 양식 (12장): 칸은 크게, 누르면 파란 테두리. 주소와 공개 키를 넣기 전에는 양식이 나오지 않는다 */
+.inquiry { display: grid; gap: 20px; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 12px; padding: 24px; }
+.field { display: grid; gap: 6px; }
+.field label { font-weight: 700; }
+.field small { color: var(--muted); font-size: 0.9rem; }
+.inquiry input, .inquiry textarea { font: inherit; color: var(--ink); padding: 12px 16px; min-height: 52px; border: 1.5px solid var(--line); border-radius: 6px; width: 100%; background: #fff; }
+.inquiry input:focus, .inquiry textarea:focus { border-color: var(--accent); }
+.inquiry .req { color: #b42318; }
+.consent { background: var(--bg); border-radius: 6px; padding: 16px 18px; }
+.consent p { margin: 0 0 8px; font-size: 0.95rem; color: var(--muted); }
+.check { display: flex; align-items: center; gap: 10px; font-weight: 700; min-height: 44px; }
+.check input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--accent); }
+.inquiry button { font: inherit; font-weight: 700; padding: 14px 32px; min-height: 52px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; justify-self: start; }
+.inquiry button:disabled { opacity: 0.6; cursor: wait; }
+/* 자동 프로그램만 채우는 숨은 칸. 사람 눈과 화면 읽기 프로그램에는 보이지 않는다 */
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.status { margin: 0; font-weight: 700; }
+.status.ok { color: #1a7f37; }
+.status.error, .status .warn { color: #b42318; }

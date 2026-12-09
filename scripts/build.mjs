@@ -55,7 +55,7 @@ export function footer(site) {
     line(c.ceo && `대표 ${esc(c.ceo)}`, c.bizNumber && `사업자등록번호 ${esc(c.bizNumber)}`),
     esc(c.address || c.region),
     line(...(site.contact?.methods ?? []).map((m) => `${esc(m.label)} ${contactValue(m.value)}`)),
-    line(c.since && `${esc(c.since)}년부터`, site.privacy && '<a href="/privacy/">개인정보처리방침</a>'),
+    line(c.since && `${esc(c.since)}년부터`, privacyOn(site) && '<a href="/privacy/">개인정보처리방침</a>'),
   ].filter(Boolean);
   return `<footer class="wrap foot">${rows.map((r) => `<p>${r}</p>`).join('')}</footer>`;
 }
@@ -65,7 +65,28 @@ const PAGES = [
   { path: '/about/', file: 'about/index.html', menu: '회사 소개' },
   { path: '/trust/', file: 'trust/index.html', menu: '품질·인증' },
   { path: '/contact/', file: 'contact/index.html', menu: '문의' },
+  { path: '/privacy/', file: 'privacy/index.html' }, // 메뉴에는 없고 문의 양식과 맨 아래 줄에서 연결한다
 ];
+
+/**
+ * 문의 양식 설정 검사 (12장). 프로젝트 주소와 공개 키만 받는다.
+ * 비밀 키(sb_secret_, service_role)는 홈페이지에 넣으면 누구나 문의를 읽고 지울 수 있으므로 만들기를 멈춘다.
+ */
+/** 처리방침 페이지와 맨 아래 링크는 문의 양식을 켤 때만 만든다(12장). 양식이 꺼져 있으면 받는 개인정보가 없다 */
+const privacyOn = (site) => Boolean(site.inquiry?.supabaseUrl && site.inquiry?.publishableKey && site.privacy);
+const PRIVACY_BLANKS = { retention: '보관 기간', manager: '보호책임자', contact: '책임자 연락처', effective: '시행일' };
+
+export function inquiryConfig(site) {
+  const q = site.inquiry;
+  if (!q?.supabaseUrl && !q?.publishableKey) return null;
+  const url = String(q.supabaseUrl ?? '').replace(/\/+$/, '');
+  const key = String(q.publishableKey ?? '');
+  if (/^sb_secret_/.test(key) || /service_role/.test(key) || key.split('.').length === 3)
+    throw new Error('inquiry.publishableKey에 비밀 키가 들어 있습니다. 바로 지우고, Supabase에서 그 비밀 키를 새로 바꾸세요(12장). 공개 키는 sb_publishable_로 시작합니다.');
+  if (!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(key)) throw new Error('inquiry.publishableKey가 공개 키가 아닙니다. sb_publishable_로 시작하는 값을 넣으세요.');
+  if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(url)) throw new Error(`inquiry.supabaseUrl이 Supabase 프로젝트 주소가 아닙니다: ${url} (예: https://abcdefghijklmnopqrst.supabase.co)`);
+  return { url, key };
+}
 
 function layout(site, page, { title, description, body }) {
   const c = site.company;
@@ -76,7 +97,7 @@ function layout(site, page, { title, description, body }) {
           site.seo?.googleVerification && `<meta name="google-site-verification" content="${esc(site.seo.googleVerification)}">`,
         ].filter(Boolean)
       : [];
-  const nav = PAGES.map((p) => `<a href="${p.path}"${p.path === page.path ? ' aria-current="page"' : ''}>${p.menu}</a>`).join('');
+  const nav = PAGES.filter((p) => p.menu).map((p) => `<a href="${p.path}"${p.path === page.path ? ' aria-current="page"' : ''}>${p.menu}</a>`).join('');
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -105,6 +126,50 @@ ${footer(site)}
 `;
 }
 
+/** 문의 양식 (12장). 필수: 이름·품목·연락처(전화 또는 이메일)·동의. 도면은 받지 않고 메일로 안내한다(14장 전까지) */
+const inquiryForm = (site, q) => {
+  const p = site.privacy ?? {};
+  const field = (name, label, attrs = '', hint = '') =>
+    `<div class="field"><label for="f-${name}">${label}</label>${hint ? `<small id="h-${name}">${hint}</small>` : ''}<input id="f-${name}" name="${name}" ${attrs}${hint ? ` aria-describedby="h-${name}"` : ''}></div>`;
+  return `<section><h2>온라인 견적 문의</h2>
+<form id="inquiry" class="inquiry" data-url="${esc(q.url)}" data-key="${esc(q.key)}" novalidate>
+<p class="note"><b class="req">*</b> 표시는 꼭 적어 주세요. 전화와 이메일은 둘 중 하나만 적어도 됩니다.</p>
+${field('name', '이름 <b class="req">*</b>', 'autocomplete="name" maxlength="50" required')}
+${field('company', '회사명', 'autocomplete="organization" maxlength="100"')}
+${field('phone', '전화', 'type="tel" autocomplete="tel" inputmode="tel" maxlength="20"')}
+${field('email', '이메일', 'type="email" autocomplete="email" maxlength="254"')}
+${field('item', '품목 <b class="req">*</b>', 'maxlength="100" required', '예: 알루미늄 브래킷, 축 부품')}
+${field('quantity', '수량', 'maxlength="50"', '예: 시제품 2개, 월 500개')}
+${field('due', '희망 납기', 'maxlength="50"', '예: 3월 말')}
+<div class="field"><label for="f-memo">내용</label><textarea id="f-memo" name="memo" rows="5" maxlength="1000"></textarea></div>
+<div class="hp" aria-hidden="true"><label for="f-website">이 칸은 비워 두세요</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
+<p class="note">도면은 이 양식으로 받지 않습니다. 접수 뒤 나오는 <b>접수 번호</b>를 메일 제목에 적어 위 이메일로 보내 주세요.</p>
+<div class="consent"><p>개인정보 수집·이용 안내: 이름, 연락처(전화·이메일), 회사명과 문의 내용을 견적 회신에만 쓰고 <b>${esc(p.retention ?? '1년')}</b> 보관한 뒤 지웁니다. 동의하지 않으셔도 위 전화·이메일로 문의하실 수 있습니다. <a href="/privacy/">개인정보처리방침</a></p>
+<label class="check"><input type="checkbox" name="consent" required> 위 내용에 동의합니다 <b class="req">*</b></label></div>
+<button type="submit">문의 보내기</button>
+<p class="status" role="status" aria-live="polite"></p>
+</form>
+<noscript><p class="note">이 양식은 자바스크립트가 켜져 있어야 보낼 수 있습니다. 위 전화·이메일로 문의해 주세요.</p></noscript>
+<script src="/inquiry.js" defer></script></section>`;
+};
+
+/** 개인정보처리방침 (12장). 빈칸은 site.json의 privacy에서 채운다. 작성용 예시이므로 우리 회사 사정에 맞게 확인한다 */
+const privacyBody = (site) => {
+  const c = site.company;
+  const p = site.privacy;
+  return `<h1>개인정보처리방침</h1>
+<p>${esc(c.name)}(이하 "회사")는 홈페이지 견적 문의로 받은 개인정보를 아래와 같이 처리합니다.</p>
+<h2>1. 처리 목적</h2><p>견적 문의에 회신하고 상담하는 데에만 씁니다. 광고나 홍보에는 쓰지 않습니다.</p>
+<h2>2. 처리 항목</h2><p>필수: 이름, 연락처(전화 또는 이메일), 품목. 선택: 회사명, 수량, 희망 납기, 문의 내용.</p>
+<h2>3. 보유 기간과 파기</h2><p>접수일로부터 ${esc(p.retention)} 보관한 뒤 지웁니다. 전자 파일은 되살릴 수 없는 방법으로 지웁니다.</p>
+<h2>4. 제3자 제공</h2><p>다른 회사나 사람에게 제공하지 않습니다. 법에 따라 요구받는 경우는 예외입니다.</p>
+<h2>5. 처리 위탁</h2><p>${esc(p.processor)}</p>
+<h2>6. 정보주체의 권리</h2><p>문의하신 분은 언제든지 자기 개인정보를 보거나 고치거나 지우도록 요청할 수 있습니다. 아래 연락처로 요청하시면 지체 없이 처리합니다.</p>
+<h2>7. 안전하게 지키는 방법</h2><p>문의 내용은 공개되지 않는 저장소에 두고, 관리 화면은 사장(관리자)만 로그인해 봅니다.</p>
+<h2>8. 개인정보 보호책임자</h2><p>${esc(p.manager)} · ${esc(p.contact)}</p>
+<h2>9. 시행일</h2><p>${esc(p.effective)}</p>`;
+};
+
 const list = (items, fn) => (items ?? []).map(fn).join('');
 /** 항목이 하나도 없으면 그 칸(제목 포함)을 통째로 숨긴다. 모르는 내용은 지어내지 말고 비워 두면 된다 */
 /** 작업 사례 카드(8장): 업종·부품, 그 아래 소재·공정·수량 꼬리표, 맨 아래 한 줄 설명 */
@@ -116,6 +181,10 @@ const sec = (title, items, wrap, fn) => ((items ?? []).length ? `<section><h2>${
 
 function pages(site) {
   const c = site.company;
+  const q = inquiryConfig(site);
+  if (q && !site.privacy) throw new Error('문의 양식을 켜려면 site.json의 privacy(개인정보처리방침 빈칸)를 먼저 채우세요(12장).');
+  const blank = q ? Object.entries(PRIVACY_BLANKS).filter(([k]) => !String(site.privacy[k] ?? '').trim()).map(([, v]) => v) : [];
+  if (blank.length) throw new Error(`문의 양식을 켜려면 개인정보처리방침 빈칸을 채우세요(12장): ${blank.join(', ')}`);
   return {
     '/': {
       title: `${c.name} | ${c.tagline}`,
@@ -152,7 +221,13 @@ ${sec('검사 방식', site.trust?.inspection, (x) => `<ul>${x}</ul>`, (x) => `<
       body: `<h1>견적 문의</h1>
 <section><h2>이것을 보내 주시면 견적이 빨라집니다</h2><ol>${list(site.contact.send, (x) => `<li>${esc(x)}</li>`)}</ol></section>
 <section><h2>연락처</h2><dl class="facts">${list(site.contact.methods, (m) => `<div><dt>${esc(m.label)}</dt><dd>${contactValue(m.value)}</dd></div>`)}</dl>
-<p class="note">${esc(site.contact.formNote)}</p></section>`,
+${q ? '' : `<p class="note">${esc(site.contact.formNote)}</p>`}</section>
+${q ? inquiryForm(site, q) : ''}`,
+    },
+    '/privacy/': privacyOn(site) && {
+      title: `개인정보처리방침 | ${c.name}`,
+      description: `${c.name} 홈페이지 견적 문의로 받은 개인정보를 어떻게 처리하는지 안내합니다.`,
+      body: privacyBody(site),
     },
   };
 }
@@ -169,7 +244,14 @@ export function build({ site = loadSite(), out = join(root, 'dist') } = {}) {
   rmSync(out, { recursive: true, force: true });
   cpSync(join(root, 'public'), out, { recursive: true });
   const content = pages(site);
-  for (const page of PAGES) write(out, page.file, layout(site, page, content[page.path]));
+  const built = PAGES.filter((p) => content[p.path]);
+  for (const page of built) write(out, page.file, layout(site, page, content[page.path]));
+  // 문의 양식을 켜면 보안 정책(CSP)에 내 Supabase 주소를 더한다. 안 넣으면 브라우저가 전송을 막는다
+  const q = inquiryConfig(site);
+  if (q) {
+    const h = join(out, '_headers');
+    write(out, '_headers', readFileSync(h, 'utf8').replace(/(Content-Security-Policy: [^\n]*)/, `$1; connect-src 'self' ${q.url}`));
+  }
   write(
     out,
     '404.html',
@@ -179,7 +261,7 @@ export function build({ site = loadSite(), out = join(root, 'dist') } = {}) {
   write(
     out,
     'sitemap.xml',
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.map((p) => `  <url><loc>${site.url}${p.path}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`,
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${built.map((p) => `  <url><loc>${site.url}${p.path}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`,
   );
   write(out, 'robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n`);
   return out;

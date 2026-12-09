@@ -62,6 +62,17 @@
     ],
     "formNote": "온라인 문의 양식은 준비 중입니다. 위 연락처로 보내 주세요. 보내 주신 도면은 견적에만 씁니다."
   },
+  "inquiry": {
+    "supabaseUrl": "",
+    "publishableKey": ""
+  },
+  "privacy": {
+    "retention": "",
+    "processor": "문의 내용 저장: Supabase Inc. (저장 위치: 대한민국 서울 지역 서버)",
+    "manager": "",
+    "contact": "",
+    "effective": ""
+  },
   "seo": {
     "description": "예제정밀은 산업기계용 금속 부품을 CNC로 가공합니다. 시제품부터 양산까지, 도면으로 상담하세요.",
     "naverVerification": "",
