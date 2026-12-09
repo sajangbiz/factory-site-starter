@@ -56,4 +56,4 @@ Cloudflare → 컴퓨트(Compute) → Workers & Pages → Create application →
 - 도면 받기(14장): 보관함 설정(`supabase/drawings.sql`)과 양식의 도면 칸이 들어 있습니다. `site.json`의 `inquiry`에 `drawings`(받는 형식·개수·크기·보관 기간)를 넣으면 양식에 도면 칸이 생깁니다. 넣기 전에는 "도면은 메일로" 안내만 나옵니다.
 - 소재값·환율 상자(15장): 시장 정보 표(`supabase/market.sql`)와 상자(`public/market.js`)가 들어 있습니다. `site.json`에 `market`(견적 안내 한 문장)을 넣으면 문의 페이지 양식 위에 상자가 생깁니다.
 - 시장 정보 페이지(16장): 그래프 칸·예약(`supabase/info.sql`)과 페이지가 들어 있습니다. `site.json`에 `info`(소개 한 문장)를 넣으면 메뉴에 "정보"가 생기고, 소재·환율 상자는 그 페이지로 옮겨지며, 첫 화면에 "오늘 시장" 한 줄이 나옵니다. 공장 소식(`news`)은 선택입니다.
-- 방문 통계(17장): `site.json`에 `"analytics": "cloudflare"`를 넣으면 보안 헤더에 Cloudflare 통계 주소 하나만 허용됩니다. Cloudflare 쪽 Web analytics도 켜야 숫자가 잡힙니다.
+- 방문 통계(17장): `site.json`에 `"analytics": "cloudflare"`를 넣으면 보안 헤더에 Cloudflare 통계 주소 하나만 허용됩니다. Cloudflare 쪽 Web analytics도 켜야 숫자가 잡힙니다. 내 주소를 연결하지 않고 workers.dev 주소만 쓰면 Web analytics의 JS Snippet 속 token을 `"analyticsToken"`에 넣습니다.

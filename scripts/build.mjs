@@ -103,6 +103,19 @@ function drawingsConfig(d) {
   return { maxFiles: d.maxFiles, maxMB: d.maxMB, keepDays: d.keepDays ?? 30, types };
 }
 
+/**
+ * 방문 통계 스크립트(17장). 5장에서 내 주소를 Cloudflare에 연결했으면 Cloudflare가 알아서 넣으므로 여기서는 넣지 않는다.
+ * workers.dev 주소만 쓰면 자동으로 안 들어간다 → site.json에 analyticsToken(Web Analytics의 JS Snippet 속 token)을 넣으면 모든 페이지에 붙인다.
+ * 토큰은 비밀이 아니다(누구나 페이지 소스에서 본다). 모양만 검사한다.
+ */
+const ANALYTICS_TOKEN = /^[0-9a-f]{32}$/;
+const analyticsTag = (site) => {
+  if (site.analyticsToken === undefined || site.analyticsToken === '') return '';
+  if (site.analytics !== 'cloudflare') throw new Error('analyticsToken을 쓰려면 analytics도 "cloudflare"로 넣습니다(17장)');
+  if (!ANALYTICS_TOKEN.test(String(site.analyticsToken))) throw new Error('analyticsToken에는 Web Analytics JS Snippet의 token 값(영문·숫자 32자)만 넣습니다(17장)');
+  return `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${site.analyticsToken}"}'></script>\n`;
+};
+
 function layout(site, page, { title, description, body }) {
   const c = site.company;
   const verify =
@@ -136,7 +149,7 @@ ${site.notice ? `<p class="notice">${esc(site.notice)}</p>` : ''}
 ${body}
 </main>
 ${footer(site)}
-</body>
+${analyticsTag(site)}</body>
 </html>
 `;
 }
@@ -312,12 +325,15 @@ export function build({ site = loadSite(), out = join(root, 'dist') } = {}) {
   const built = PAGES.filter((p) => content[p.path]);
   for (const page of built) write(out, page.file, layout(site, page, content[page.path]));
   // 문의 양식을 켜면 보안 정책(CSP)에 내 Supabase 주소를 더한다. 안 넣으면 브라우저가 전송을 막는다
+  // 방문 통계 토큰(17장, workers.dev)을 넣었으면 통계를 보내는 Cloudflare 주소도 더한다
   const q = inquiryConfig(site);
-  if (q) {
+  const connect = [q?.url, site.analyticsToken && 'https://cloudflareinsights.com'].filter(Boolean);
+  if (connect.length) {
     const h = join(out, '_headers');
-    write(out, '_headers', readFileSync(h, 'utf8').replace(/(Content-Security-Policy: [^\n]*)/, `$1; connect-src 'self' ${q.url}`));
+    write(out, '_headers', readFileSync(h, 'utf8').replace(/(Content-Security-Policy: [^\n]*)/, `$1; connect-src 'self' ${connect.join(' ')}`));
   }
-  // 방문 통계(17장): Cloudflare가 페이지에 넣는 통계 스크립트 하나만 허용한다. 통계 전송은 우리 주소(/cdn-cgi/rum)로 가서 'self'로 된다
+  // 방문 통계(17장): Cloudflare 통계 스크립트 주소 하나만 허용한다. 내 주소를 연결한 사이트(5장)는 Cloudflare가 스크립트를 넣고
+  // 전송도 우리 주소(/cdn-cgi/rum)로 가서 'self'로 된다. workers.dev는 analyticsToken으로 직접 넣고, 전송 주소는 위 connect-src에 더했다
   if (site.analytics !== undefined && site.analytics !== null) {
     if (site.analytics !== 'cloudflare') throw new Error(`analytics에는 "cloudflare"만 넣을 수 있습니다(17장): ${site.analytics}`);
     const h = join(out, '_headers');

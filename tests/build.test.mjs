@@ -119,6 +119,29 @@ test('방문 통계(17장): analytics를 넣을 때만 Cloudflare 통계 스크�
   assert.throws(() => csp({ ...site, analytics: 'google' }), /analytics/);
 });
 
+test('방문 통계(17장, workers.dev): analyticsToken을 넣으면 모든 페이지에 통계 한 줄과 전송 주소가 붙는다', () => {
+  const T = '0123456789abcdef0123456789abcdef'; // 시험용 토큰(진짜 아님)
+  const o = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: { ...site, analytics: 'cloudflare', analyticsToken: T }, out: o });
+  for (const f of ['index.html', 'about/index.html', '404.html']) {
+    const h = readFileSync(join(o, f), 'utf8');
+    assert.ok(h.includes(`src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${T}"}'></script>\n</body>`), f);
+  }
+  const c = readFileSync(join(o, '_headers'), 'utf8').match(/Content-Security-Policy: [^\n]*/)[0];
+  assert.match(c, /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/);
+  assert.match(c, /connect-src 'self'[^;]* https:\/\/cloudflareinsights\.com/);
+  assert.equal((c.match(/connect-src/g) ?? []).length, 1, 'connect-src는 한 번만');
+  // 토큰이 없으면(내 주소를 연결한 사이트) 페이지에 넣지 않는다 — Cloudflare가 넣는다
+  const o2 = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: { ...site, analytics: 'cloudflare', analyticsToken: undefined }, out: o2 });
+  assert.doesNotMatch(readFileSync(join(o2, 'index.html'), 'utf8'), /beacon\.min\.js/);
+  assert.doesNotMatch(readFileSync(join(o2, '_headers'), 'utf8'), /https:\/\/cloudflareinsights\.com/);
+  for (const bad of ['<script>', 'abc', `${T}"`]) {
+    assert.throws(() => build({ site: { ...site, analytics: 'cloudflare', analyticsToken: bad }, out: mkdtempSync(join(tmpdir(), 'site-')) }), /analyticsToken/, bad);
+  }
+  assert.throws(() => build({ site: { ...site, analytics: undefined, analyticsToken: T }, out: mkdtempSync(join(tmpdir(), 'site-')) }), /analytics/);
+});
+
 test('예제 안내 줄(notice)은 값이 있을 때만 모든 페이지 맨 위에 나온다', () => {
   const o = mkdtempSync(join(tmpdir(), 'site-'));
   build({ site: { ...site, notice: '' }, out: o });
