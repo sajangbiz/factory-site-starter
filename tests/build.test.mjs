@@ -111,7 +111,7 @@ test('방문 통계(17장): analytics를 넣을 때만 Cloudflare 통계 스크�
     build({ site: s, out: o });
     return readFileSync(join(o, '_headers'), 'utf8').match(/Content-Security-Policy: [^\n]*/)[0];
   };
-  const off = csp({ ...site, analytics: undefined });
+  const off = csp({ ...site, analytics: undefined, analyticsToken: undefined });
   assert.doesNotMatch(off, /cloudflareinsights/);
   const on = csp({ ...site, analytics: 'cloudflare' });
   assert.match(on, /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/);
@@ -220,7 +220,7 @@ test('문의 양식(12장): 공개 키로 켜지고, 처리방침과 보안 정�
 
 test('문의 양식을 비우면 양식 대신 "준비 중" 안내가 나오고, 보안 정책도 그대로다', () => {
   const o = mkdtempSync(join(tmpdir(), 'site-'));
-  build({ site: { ...site, inquiry: null }, out: o });
+  build({ site: { ...site, inquiry: null, analyticsToken: undefined }, out: o }); // 통계 토큰(17장)도 connect-src를 붙이므로 뺀다
   const h = readFileSync(join(o, 'contact/index.html'), 'utf8');
   assert.doesNotMatch(h, /<form/);
   assert.ok(h.includes(esc(site.contact.formNote)));
