@@ -105,6 +105,20 @@ test('보안 헤더: 외부 스크립트 금지, 다른 사이트 안에 끼워 
   assert.match(h, /X-Content-Type-Options: nosniff/);
 });
 
+test('방문 통계(17장): analytics를 넣을 때만 Cloudflare 통계 스크립트 주소를 허용한다', () => {
+  const csp = (s) => {
+    const o = mkdtempSync(join(tmpdir(), 'site-'));
+    build({ site: s, out: o });
+    return readFileSync(join(o, '_headers'), 'utf8').match(/Content-Security-Policy: [^\n]*/)[0];
+  };
+  const off = csp({ ...site, analytics: undefined });
+  assert.doesNotMatch(off, /cloudflareinsights/);
+  const on = csp({ ...site, analytics: 'cloudflare' });
+  assert.match(on, /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/);
+  assert.match(on, /default-src 'self'/, '나머지 규칙은 그대로');
+  assert.throws(() => csp({ ...site, analytics: 'google' }), /analytics/);
+});
+
 test('예제 안내 줄(notice)은 값이 있을 때만 모든 페이지 맨 위에 나온다', () => {
   const o = mkdtempSync(join(tmpdir(), 'site-'));
   build({ site: { ...site, notice: '' }, out: o });

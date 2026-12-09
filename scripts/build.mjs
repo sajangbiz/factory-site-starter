@@ -317,6 +317,12 @@ export function build({ site = loadSite(), out = join(root, 'dist') } = {}) {
     const h = join(out, '_headers');
     write(out, '_headers', readFileSync(h, 'utf8').replace(/(Content-Security-Policy: [^\n]*)/, `$1; connect-src 'self' ${q.url}`));
   }
+  // 방문 통계(17장): Cloudflare가 페이지에 넣는 통계 스크립트 하나만 허용한다. 통계 전송은 우리 주소(/cdn-cgi/rum)로 가서 'self'로 된다
+  if (site.analytics !== undefined && site.analytics !== null) {
+    if (site.analytics !== 'cloudflare') throw new Error(`analytics에는 "cloudflare"만 넣을 수 있습니다(17장): ${site.analytics}`);
+    const h = join(out, '_headers');
+    write(out, '_headers', readFileSync(h, 'utf8').replace("script-src 'self';", "script-src 'self' https://static.cloudflareinsights.com;"));
+  }
   write(
     out,
     '404.html',
