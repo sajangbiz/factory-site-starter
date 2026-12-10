@@ -218,6 +218,15 @@ test('문의 양식(12장): 공개 키로 켜지고, 처리방침과 보안 정�
   assert.doesNotMatch(readForm('index.html'), /개인정보처리방침<\/a><\/nav>/, '메뉴에는 넣지 않는다');
 });
 
+test('품목 칸 예시(12장): 기본은 업종을 가리지 않는 말, inquiry.itemHint를 넣으면 우리 회사 예시로 바뀐다', () => {
+  assert.match(readForm('contact/index.html'), /<small id="h-item">예: 부품 이름, 도면 번호<\/small>/);
+  const hintOut = mkdtempSync(join(tmpdir(), 'hint-'));
+  build({ site: { ...site, inquiry: { ...FORM, itemHint: '예: <식품기계> 롤러' }, privacy: PRIV }, out: hintOut });
+  const h = readFileSync(join(hintOut, 'contact/index.html'), 'utf8');
+  assert.match(h, /<small id="h-item">예: &lt;식품기계&gt; 롤러<\/small>/);
+  assert.doesNotMatch(h, /알루미늄 브래킷, 축 부품/);
+});
+
 test('문의 양식을 비우면 양식 대신 "준비 중" 안내가 나오고, 보안 정책도 그대로다', () => {
   const o = mkdtempSync(join(tmpdir(), 'site-'));
   build({ site: { ...site, inquiry: null, analyticsToken: undefined }, out: o }); // 통계 토큰(17장)도 connect-src를 붙이므로 뺀다

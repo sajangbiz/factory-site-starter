@@ -1,4 +1,4 @@
-// 카카오톡 알림용 첫 토큰 받기 (13장 3단계). 처음 한 번, 또는 알림이 두 달 넘게 끊겼을 때만 한다.
+// 카카오톡 알림용 첫 토큰 받기 (13장 4단계). 처음 한 번, 또는 알림이 두 달 넘게 끊겼을 때만 한다.
 // 실행: npm run kakao-token
 //
 // 준비: 이 폴더의 .env.local 파일에 사장님이 직접 적는다(Claude에게 값을 붙여 넣지 않는다. git에 올라가지 않는다).
@@ -61,7 +61,7 @@ function main() {
   const clientSecret = process.env.KAKAO_CLIENT_SECRET || undefined;
   const site = JSON.parse(readFileSync(new URL('../content/site.json', import.meta.url), 'utf8'));
   if (!clientId) {
-    console.error('✘ .env.local에 KAKAO_REST_API_KEY가 없습니다. 이 폴더의 .env.local 파일에 직접 적어 주세요 (13장 3단계).');
+    console.error('✘ .env.local에 KAKAO_REST_API_KEY가 없습니다. 이 폴더의 .env.local 파일에 직접 적어 주세요 (13장 4단계).');
     process.exit(1);
   }
   const state = randomBytes(16).toString('hex');

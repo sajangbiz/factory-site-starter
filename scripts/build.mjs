@@ -88,7 +88,7 @@ export function inquiryConfig(site) {
     throw new Error('inquiry.publishableKey에 비밀 키가 들어 있습니다. 바로 지우고, Supabase에서 그 비밀 키를 새로 바꾸세요(12장). 공개 키는 sb_publishable_로 시작합니다.');
   if (!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(key)) throw new Error('inquiry.publishableKey가 공개 키가 아닙니다. sb_publishable_로 시작하는 값을 넣으세요.');
   if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(url)) throw new Error(`inquiry.supabaseUrl이 Supabase 프로젝트 주소가 아닙니다: ${url} (예: https://abcdefghijklmnopqrst.supabase.co)`);
-  return { url, key, drawings: drawingsConfig(q.drawings) };
+  return { url, key, drawings: drawingsConfig(q.drawings), itemHint: String(q.itemHint ?? '').trim() };
 }
 
 /** 도면 받기 설정 (14장). 비우면 12장처럼 "도면은 메일로" 안내만 나온다. supabase/drawings.sql과 숫자가 같아야 한다 */
@@ -166,7 +166,7 @@ ${field('name', '이름 <b class="req">*</b>', 'autocomplete="name" maxlength="5
 ${field('company', '회사명', 'autocomplete="organization" maxlength="100"')}
 ${field('phone', '전화', 'type="tel" autocomplete="tel" inputmode="tel" maxlength="20"')}
 ${field('email', '이메일', 'type="email" autocomplete="email" maxlength="254"')}
-${field('item', '품목 <b class="req">*</b>', 'maxlength="100" required', '예: 알루미늄 브래킷, 축 부품')}
+${field('item', '품목 <b class="req">*</b>', 'maxlength="100" required', esc(q.itemHint || '예: 부품 이름, 도면 번호'))}
 ${field('quantity', '수량', 'maxlength="50"', '예: 시제품 2개, 월 500개')}
 ${field('due', '희망 납기', 'maxlength="50"', '예: 3월 말')}
 <div class="field"><label for="f-memo">내용</label><textarea id="f-memo" name="memo" rows="5" maxlength="1000"></textarea></div>
