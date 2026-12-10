@@ -33,7 +33,7 @@ Claude 앱에서 이 폴더를 열고 이렇게 말하면 됩니다.
 ```
 
 ## 인터넷에 올리기 (4장)
-Cloudflare → 컴퓨트(Compute) → Workers & Pages → Create application → Import a repository
+Cloudflare → 컴퓨트(Compute) → Workers & Pages → Create application → From Git repository → Continue with GitHub
 - GitHub 권한은 이 저장소 하나만 준다
 - 프로젝트 이름: `wrangler.jsonc`의 `name`과 똑같이 (기본값 `factory-site`). 다르면 빌드가 실패한다
 - 빌드 명령: `npm run build`
