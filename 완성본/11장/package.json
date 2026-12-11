@@ -1,0 +1,13 @@
+{
+  "name": "factory-site-template",
+  "private": true,
+  "version": "0.1.0",
+  "description": "견적 문의를 받는 B2B 공장 홈페이지 시작 템플릿 (설치할 라이브러리 없음)",
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/serve.mjs",
+    "test": "node --test"
+  }
+}

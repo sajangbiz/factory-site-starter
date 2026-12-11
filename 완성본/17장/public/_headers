@@ -1,0 +1,12 @@
+# 보안 헤더 (Cloudflare가 모든 페이지에 붙인다)
+# 10장에서 유튜브 영상을 넣으면 frame-src가 이미 열려 있다. 다른 외부 서비스를 붙일 때는 그 주소를 여기에 먼저 넣는다.
+# 12장 문의 양식: site.json의 inquiry에 Supabase 주소를 넣으면, 만들 때(npm run build) CSP 끝에 connect-src 'self' (그 주소)가 자동으로 붙는다. 여기서 손댈 것은 없다.
+# 13장 카카오톡 알림은 Supabase 서버 함수가 보내므로 여기에 카카오 주소를 넣을 필요가 없다.
+# 17장 방문 통계: site.json에 "analytics": "cloudflare"를 넣으면 만들 때 script-src에 Cloudflare 통계 주소가 자동으로 붙는다. 여기서 손댈 것은 없다.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: geolocation=(), microphone=(), camera=()
+  Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.wrangler/
+.env*
+private/
+# 10장: 휴대폰 원본 사진을 넣는 폴더. 위치 정보가 들어 있을 수 있어 올리지 않는다(줄인 사진은 public/photos)
+/photos/

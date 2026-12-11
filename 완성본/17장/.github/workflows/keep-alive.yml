@@ -1,0 +1,26 @@
+# 문의함 깨우기 (12장)
+# Supabase 무료 프로젝트는 7일 동안 아무 요청이 없으면 멈춘다. 멈추면 홈페이지 문의가 저장되지 않는다.
+# 그래서 매일 한 번(한국 시간 오전 9시) GitHub가 대신 ping 함수를 부른다. 어떤 표도 읽지 않는다.
+# 주소와 공개 키는 content/site.json의 inquiry에서 읽는다. 비밀 키는 쓰지 않는다.
+# 직접 돌려 보기: GitHub 저장소 → Actions → 문의함 깨우기 → Run workflow
+name: 문의함 깨우기
+on:
+  schedule:
+    - cron: '0 0 * * *' # 매일 UTC 0시 = 한국 오전 9시
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: ping 부르기
+        run: |
+          url=$(node -p "require('./content/site.json').inquiry?.supabaseUrl ?? ''")
+          key=$(node -p "require('./content/site.json').inquiry?.publishableKey ?? ''")
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "문의 양식을 아직 켜지 않아 건너뜁니다"; exit 0; fi
+          res=$(curl -sS --fail-with-body -X POST "$url/rest/v1/rpc/ping" -H "apikey: $key" -H "Content-Type: application/json" -d '{}')
+          echo "응답: $res"
+          [ "$res" = "1" ] || { echo "문의함이 응답하지 않습니다. Supabase 관리 화면에서 프로젝트가 멈췄는지(Paused) 확인하세요"; exit 1; }
