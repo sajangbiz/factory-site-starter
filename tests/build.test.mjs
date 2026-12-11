@@ -190,9 +190,10 @@ test('시작 템플릿의 내용 검사: 설비 사진은 사진 폴더의 파�
   }
 });
 
-test('시작 템플릿에는 책 계정 값이 없다 (소유 확인 값은 독자가 6장에서 넣는다)', () => {
-  assert.equal(site.seo.naverVerification, '');
-  assert.equal(site.seo.googleVerification, '');
+test('시작 템플릿에는 책 예제 사이트의 소유 확인 값이 없다 (독자는 6장에서 자기 값을 넣는다)', () => {
+  // 비어 있거나 독자 자기 값이면 통과. 책 예제 사이트 값이 남아 있을 때만 실패한다
+  assert.notEqual(site.seo.naverVerification, '7cfef1fa102c543e1cb6144be67acf5d6e7a9fd8');
+  assert.notEqual(site.seo.googleVerification, '3gxP5UukuIEqK-XsszmC3Jw9aG2arUShGJZSQkMEKPw');
 });
 
 // 12장 문의 양식 시험: 독자가 자기 값을 넣기 전에도 돌도록 시험용 주소·공개 키로 따로 만든다
