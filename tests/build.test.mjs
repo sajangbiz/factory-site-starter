@@ -377,3 +377,18 @@ test('공장 소식(선택): 비워 두면 칸이 없고, 쓰면 새것이 위·
   assert.match(checkContent({ ...site, news: [{ date: '12월 8일', title: '안내' }] }).join(), /날짜 모양이 아닙니다/);
   assert.match(checkContent({ ...site, news: [{ date: '2026-12-08', title: ' ' }] }).join(), /제목이 없습니다/);
 });
+
+test('처리방침(12~14장): 권익침해 구제기관 세 곳과 시행일, 바꾼 적이 있으면 이전 방침의 기간·달라진 점이 나온다(작성지침 20·24번)', () => {
+  const o = mkdtempSync(join(tmpdir(), 'hist-'));
+  const p0 = site.privacy ?? {};
+  const base = { ...p0, retention: '1년', manager: '대표', contact: 'contact@example.com', effective: '2026년 12월 6일' };
+  build({ site: { ...site, inquiry: FORM, privacy: { ...base, history: [] } }, out: o });
+  let h = readFileSync(join(o, 'privacy/index.html'), 'utf8');
+  for (const t of ['1833-6972', '(국번없이) 118', '(국번없이) 182']) assert.ok(h.includes(t), t);
+  assert.ok(h.includes('이 방침은 2026년 12월 6일부터 시행합니다.'));
+  assert.doesNotMatch(h, /이전 방침/, '바꾼 적이 없으면 이력 칸 없음');
+  const o2 = mkdtempSync(join(tmpdir(), 'hist-'));
+  build({ site: { ...site, inquiry: FORM, privacy: { ...base, history: [{ period: '2026년 12월 3일 ~ 2026년 12월 5일', change: '카카오 알림을 더하기 전 <방침>' }] } }, out: o2 });
+  h = readFileSync(join(o2, 'privacy/index.html'), 'utf8');
+  assert.ok(h.includes('<li>2026년 12월 3일 ~ 2026년 12월 5일: 카카오 알림을 더하기 전 &lt;방침&gt;</li>'));
+});

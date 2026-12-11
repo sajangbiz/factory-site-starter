@@ -203,6 +203,12 @@ ${summary ? '<p class="market-summary" hidden></p>\n' : ''}<ul class="market-lis
 <script type="module" src="/market.js"></script></section>`;
 };
 
+/** 처리방침 변경 이력(13·14장). 바꿀 때마다 이전 방침의 적용 기간과 그때와 달라진 점을 한 줄씩 남긴다(처리방침 작성지침 24번) */
+const history = (p) => {
+  const h = [].concat(p.history ?? []).filter((x) => String(x?.period ?? '').trim());
+  return h.length ? `\n<p>이전 방침</p><ul>${h.map((x) => `<li>${esc(x.period)}: ${esc(x.change)}</li>`).join('')}</ul>` : '';
+};
+
 /** 개인정보처리방침 (12장). 빈칸은 site.json의 privacy에서 채운다. 작성용 예시이므로 우리 회사 사정에 맞게 확인한다 */
 const privacyBody = (site) => {
   const c = site.company;
@@ -218,7 +224,9 @@ const privacyBody = (site) => {
 <h2>6. 정보주체의 권리</h2><p>문의하신 분은 언제든지 자기 개인정보를 보거나 고치거나 지우도록 요청할 수 있습니다. 아래 연락처로 요청하시면 지체 없이 처리합니다.</p>
 <h2>7. 안전하게 지키는 방법</h2><p>문의 내용은 공개되지 않는 저장소에 두고, 관리 화면은 사장(관리자)만 로그인해 봅니다.</p>
 <h2>8. 개인정보 보호책임자</h2><p>${esc(p.manager)} · ${esc(p.contact)}</p>
-<h2>9. 시행일</h2><p>${esc(p.effective)}</p>`;
+<h2>9. 권익침해 구제방법</h2><p>개인정보 침해로 상담이나 피해 구제가 필요하면 아래 기관에 신청할 수 있습니다.</p>
+<ul><li>개인정보 분쟁조정위원회: (국번없이) 1833-6972 (www.kopico.go.kr)</li><li>개인정보침해 신고센터: (국번없이) 118 (privacy.kisa.or.kr)</li><li>경찰청: (국번없이) 182 (ecrm.police.go.kr)</li></ul>
+<h2>10. 시행일과 변경 이력</h2><p>이 방침은 ${esc(p.effective)}부터 시행합니다.</p>${history(p)}`;
 };
 
 const list = (items, fn) => (items ?? []).map(fn).join('');
