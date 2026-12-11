@@ -89,7 +89,10 @@
     ],
     "manager": "대표",
     "contact": "contact@example-factory.com",
-    "effective": "2026년 12월 6일"
+    "effective": "2026년 12월 6일",
+    "history": [
+      { "period": "2026년 12월 3일 ~ 2026년 12월 5일", "change": "도면 파일(처리 항목, 30일 뒤 삭제)과 카카오톡 새 문의 알림(처리 위탁)을 더하기 전 방침" }
+    ]
   },
   "seo": {
     "description": "예제정밀은 산업기계용 금속 부품을 CNC로 가공합니다. 시제품부터 양산까지, 도면으로 상담하세요.",
