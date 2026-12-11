@@ -150,5 +150,5 @@ as $$ select 1 $$;
 revoke all on function public.ping() from public;
 grant execute on function public.ping() to anon;
 
--- 보관 기간: 처리방침에 적은 기간(예: 1년)이 지난 문의는 지운다. 16장 주간 점검에서 한 달에 한 번 실행한다.
+-- 보관 기간: 처리방침에 적은 기간(예: 1년)이 지난 문의는 지운다. 17장 ⑥ 한 달 점검에서 Claude에게 기간을 읽혀 세는 SQL → 지우는 SQL 순서로 실행한다(자동 삭제 아님).
 -- delete from private.inquiries where created_at < now() - interval '1 year';
