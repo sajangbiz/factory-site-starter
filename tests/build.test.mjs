@@ -69,7 +69,10 @@ test('이메일 주소를 링크로 걸지 않는다 (스팸 수집 방지)', ()
 test('전화번호는 휴대폰에서 눌러 걸 수 있다', () => {
   assert.equal(contactValue('000-0000-0000 (평일 9시~18시)'), '<a href="tel:00000000000">000-0000-0000</a> (평일 9시~18시)');
   assert.equal(contactValue('contact@example-factory.com'), 'contact@example-factory.com');
-  assert.match(read('contact/index.html'), /href="tel:/);
+  // 독자가 전화번호를 비워 두어도(4장) 실패하지 않게, 시험용 전화번호를 넣어 따로 만들어 본다
+  const o = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: { ...site, contact: { ...site.contact, methods: [{ label: '전화', value: '000-0000-0000 (평일 9시~18시)' }] } }, out: o });
+  assert.match(readFileSync(join(o, 'contact/index.html'), 'utf8'), /href="tel:/);
 });
 
 test('키보드로 쓰는 사람을 위해 "본문으로 건너뛰기"가 있다', () => {
@@ -167,12 +170,20 @@ test('맨 아래 회사 정보: 상호·대표·사업자등록번호·주소·�
 });
 
 test('일하는 순서(첫 화면)와 작업 사례 꼬리표(회사 소개): 순서대로, 소재·공정·수량이 보인다', () => {
-  const h = read('index.html');
-  const idx = site.process.map((x) => h.indexOf(`<h3>${esc(x.title)}</h3>`));
+  // 독자가 순서·사례를 비워 두어도(4장) 실패하지 않게, 비어 있으면 시험용 값을 넣어 따로 만들어 본다
+  const t = {
+    ...site,
+    process: site.process.length ? site.process : [{ title: '시험 순서 1', text: '가' }, { title: '시험 순서 2', text: '나' }],
+    cases: site.cases.length ? site.cases : [{ industry: '시험', part: '시험 부품', material: '시험 소재', process: '시험 공정', quantity: '시험 수량', work: '시험' }],
+  };
+  const o = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: t, out: o });
+  const h = readFileSync(join(o, 'index.html'), 'utf8');
+  const idx = t.process.map((x) => h.indexOf(`<h3>${esc(x.title)}</h3>`));
   assert.ok(idx.every((i, n) => i > 0 && (n === 0 || i > idx[n - 1])), String(idx));
   assert.match(h, /<ol class="steps">/);
-  const a = read('about/index.html');
-  for (const k of site.cases) for (const t of [k.material, k.process, k.quantity]) if (t) assert.ok(a.includes(`<span>${esc(t)}</span>`), t);
+  const a = readFileSync(join(o, 'about/index.html'), 'utf8');
+  for (const k of t.cases) for (const v of [k.material, k.process, k.quantity]) if (v) assert.ok(a.includes(`<span>${esc(v)}</span>`), v);
 });
 
 test('검사 문구는 페이지마다 같은 말: "사장이 직접 눈으로"처럼 12명 공장과 맞지 않는 말이 남지 않는다', () => {
