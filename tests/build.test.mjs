@@ -286,8 +286,9 @@ test('처리방침 위탁(12·13장): 13장에서 카톡 알림(카카오)을 �
 test('처리방침 국외 이전(12장): 계약 회사 이름과 근거·다섯 항목을 적고, 비우면 칸이 빠진다', () => {
   const h = readForm('privacy/index.html');
   const part = h.slice(h.indexOf('개인정보의 국외 이전'), h.indexOf('6. 정보주체'));
-  for (const w of ['이전받는 자', 'privacy@supabase.io', '이전 항목', '이전 국가', '이전 시기와 방법', '이용 목적과 보유 기간', '제28조의8 제1항 제3호', '거부 방법과 효과']) assert.ok(part.includes(w), w);
+  for (const w of ['이전받는 자', 'privacy@supabase.io', '이전 항목', '이전 국가', '이전 시기와 방법', '이용 목적과 보유 기간', '제28조의8 제1항 제3호', '거부 방법과 효과', '다시 위탁받는 회사', 'supabase.com/legal/customer-resources/subprocessor-list']) assert.ok(part.includes(w), w);
   assert.doesNotMatch(h, /Supabase Inc\./);
+  assert.match(h.slice(h.indexOf('2. 처리 항목'), h.indexOf('3. 보유 기간')), /접속 기록/);
   const o = mkdtempSync(join(tmpdir(), 'site-'));
   build({ site: { ...site, inquiry: FORM, privacy: { ...PRIV, overseas: [] } }, out: o });
   assert.doesNotMatch(readFileSync(join(o, 'privacy/index.html'), 'utf8'), /<h3>개인정보의 국외 이전/);
