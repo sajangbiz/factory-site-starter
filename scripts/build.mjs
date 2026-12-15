@@ -209,6 +209,12 @@ const history = (p) => {
   return h.length ? `\n<p>이전 방침</p><ul>${h.map((x) => `<li>${esc(x.period)}: ${esc(x.change)}</li>`).join('')}</ul>` : '';
 };
 
+/** 국외 이전(12장). 해외 회사 서비스(Supabase)를 쓰면 근거와 법 제28조의8 제2항의 다섯 항목을 적는다(시행령 제31조 제1항 제2호) */
+const overseas = (p) => {
+  const o = [].concat(p.overseas ?? []).filter((x) => String(x ?? '').trim());
+  return o.length ? `\n<h3>개인정보의 국외 이전</h3><ul>${o.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+};
+
 /** 개인정보처리방침 (12장). 빈칸은 site.json의 privacy에서 채운다. 작성용 예시이므로 우리 회사 사정에 맞게 확인한다 */
 const privacyBody = (site) => {
   const c = site.company;
@@ -220,7 +226,7 @@ const privacyBody = (site) => {
 <h2>2. 처리 항목</h2><p>필수: 이름, 연락처(전화 또는 이메일), 품목. 선택: 회사명, 수량, 희망 납기, 문의 내용${d ? ', 도면 파일' : ''}.</p>
 <h2>3. 보유 기간과 파기</h2><p>접수일로부터 ${esc(p.retention)} 보관한 뒤 지웁니다. 전자 파일은 되살릴 수 없는 방법으로 지웁니다.${d ? ` 도면 파일은 견적에만 쓰고, 올린 날로부터 ${esc(d.keepDays ?? 30)}일 뒤 자동으로 지웁니다.` : ''}</p>
 <h2>4. 제3자 제공</h2><p>다른 회사나 사람에게 제공하지 않습니다. 법에 따라 요구받는 경우는 예외입니다.</p>
-<h2>5. 처리 위탁</h2>${[].concat(p.processor ?? []).map((x) => `<p>${esc(x)}</p>`).join('')}
+<h2>5. 처리 위탁</h2>${[].concat(p.processor ?? []).map((x) => `<p>${esc(x)}</p>`).join('')}${overseas(p)}
 <h2>6. 정보주체의 권리</h2><p>문의하신 분은 언제든지 자기 개인정보를 보거나 고치거나 지우도록 요청할 수 있습니다. 아래 연락처로 요청하시면 지체 없이 처리합니다.</p>
 <h2>7. 안전하게 지키는 방법</h2><p>문의 내용은 공개되지 않는 저장소에 두고, 관리 화면은 사장(관리자)만 로그인해 봅니다.</p>
 <h2>8. 개인정보 보호책임자</h2><p>${esc(p.manager)} · ${esc(p.contact)}</p>

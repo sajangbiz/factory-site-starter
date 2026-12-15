@@ -278,9 +278,19 @@ test('처리방침 위탁(12·13장): 13장에서 카톡 알림(카카오)을 �
   build({ site: { ...site, inquiry: FORM, privacy: { ...PRIV, processor } }, out: o });
   const h = readFileSync(join(o, 'privacy/index.html'), 'utf8');
   const part = h.slice(h.indexOf('5. 처리 위탁'), h.indexOf('6. 정보주체'));
-  assert.match(part, /Supabase Inc\./);
+  assert.match(part, /Supabase Pte\. Ltd\./);
   assert.match(part, /주식회사 카카오/);
   assert.equal((part.match(/<p>/g) ?? []).length, 2, '위탁 한 곳에 한 문단');
+});
+
+test('처리방침 국외 이전(12장): 계약 회사 이름과 근거·다섯 항목을 적고, 비우면 칸이 빠진다', () => {
+  const h = readForm('privacy/index.html');
+  const part = h.slice(h.indexOf('개인정보의 국외 이전'), h.indexOf('6. 정보주체'));
+  for (const w of ['이전받는 자', 'privacy@supabase.io', '이전 항목', '이전 국가', '이전 시기와 방법', '이용 목적과 보유 기간', '제28조의8 제1항 제3호', '거부 방법과 효과']) assert.ok(part.includes(w), w);
+  assert.doesNotMatch(h, /Supabase Inc\./);
+  const o = mkdtempSync(join(tmpdir(), 'site-'));
+  build({ site: { ...site, inquiry: FORM, privacy: { ...PRIV, overseas: [] } }, out: o });
+  assert.doesNotMatch(readFileSync(join(o, 'privacy/index.html'), 'utf8'), /<h3>개인정보의 국외 이전/);
 });
 
 test('도면 받기(14장): 파일 칸(3개·10MB·형식), "메일로" 선택칸, 30일 삭제 안내가 양식과 처리방침에 나온다', () => {
