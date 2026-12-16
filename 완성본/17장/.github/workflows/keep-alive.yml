@@ -1,12 +1,13 @@
 # 문의함 깨우기 (12장)
-# Supabase 무료 프로젝트는 7일 동안 아무 요청이 없으면 멈춘다. 멈추면 홈페이지 문의가 저장되지 않는다.
-# 그래서 매일 한 번(한국 시간 오전 9시) GitHub가 대신 ping 함수를 부른다. 어떤 표도 읽지 않는다.
+# Supabase 무료 프로젝트는 일주일 동안 요청이 거의 없으면 멈출 수 있다. 멈추면 홈페이지 문의가 저장되지 않는다.
+# 그래서 하루 세 번(한국 시간 오전 9시 17분, 오후 2시 17분, 오후 7시 17분) GitHub가 대신 ping 함수를 부른다. 어떤 표도 읽지 않는다.
 # 주소와 공개 키는 content/site.json의 inquiry에서 읽는다. 비밀 키는 쓰지 않는다.
 # 직접 돌려 보기: GitHub 저장소 → Actions → 문의함 깨우기 → Run workflow
 name: 문의함 깨우기
 on:
   schedule:
-    - cron: '0 0 * * *' # 매일 UTC 0시 = 한국 오전 9시
+    # 매일 UTC 0·5·10시 17분 = 한국 9·14·19시 17분. 정각에는 GitHub 예약이 몰려 밀리거나 빠질 수 있다
+    - cron: '17 0,5,10 * * *'
   workflow_dispatch:
 permissions:
   contents: read
