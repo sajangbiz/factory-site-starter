@@ -22,7 +22,7 @@ from net._http_response order by created desc limit 5;
 | 404, NOT_FOUND | Vault `notify_url` 주소가 틀렸다 (13장 3단계) |
 | 401, Invalid API key | Vault `secret_key`가 `default` 비밀 키가 아니다 (13장 3단계) |
 | 401, legacy | 함수 Settings의 JWT 스위치가 켜져 있다 → OFF (13장 3단계) |
-| 500, "카카오 토큰이 없습니다" | 13장 4단계 7번(토큰 SQL 실행)을 안 했다 |
+| 500, "카카오 토큰이 없습니다" | 13장 4단계 8번(토큰 SQL 실행)을 안 했다 |
 | 502, "카카오 토큰 갱신 실패 (… invalid_grant …)" | 카톡 연결이 끊겼다 → 13장 4단계를 다시 한다 |
 
 - 함수 **Logs** 화면은 맨 아래 줄(토큰)만 보여 준다. 주소나 비밀 키가 틀리면 Logs에는 아무것도 남지 않으니, 위 SQL 결과로 가린다.
@@ -47,7 +47,7 @@ where notified_at is null
   and created_at > now() - interval '3 days';
 ```
 
-- **한 번만** Run하고 카톡을 기다린다. 두 번 눌러도 이미 간 문의는 다시 가지 않는다.
+- **한 번만** Run하고 카톡과 문의함의 `notified_at`(알림 시각)이 채워지는지 본다. 보내기는 바로 끝나지 않아서, 처리되기 전에 다시 누르면 같은 카톡이 두 번 갈 수 있다.
 - 다시 보낸 카톡은 처음 카톡과 똑같이 생겼다. 문의함의 `created_at`과 `notified_at`이 몇 분 이상 벌어져 있으면 다시 보낸 것이다.
 - **이미 알림이 간 문의를 다시 받고 싶을 때**(예: 14장 3단계 전에 받은 도면 카톡): 이 SQL은 `notified_at`이 빈 문의만 고른다. 먼저 그 문의의 알림 시각을 비운다(접수 번호는 그 문의의 것으로).
 ```sql
